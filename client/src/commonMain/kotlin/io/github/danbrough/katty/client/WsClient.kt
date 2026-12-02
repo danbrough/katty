@@ -20,6 +20,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.CoroutineContext
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -102,6 +105,20 @@ class WsClient(
   }
 
 
+  private var baseDelayMs: Long = 200L
+  private val maxDelayMs: Long = 30_000L
+  private val maxRetries: Int = 10
+
+  private fun calculateBackoffDelay(currentAttempt: Int): Long {
+    val exponentialDelay = min(
+      maxDelayMs.toDouble(),
+      baseDelayMs * 2.0.pow(currentAttempt)
+    ).toLong()
+
+    // Full Jitter: random value between 0 and exponentialDelay
+    return Random.nextLong(0, exponentialDelay + 1)
+  }
+
   // 4. The underlying Queue Worker
   private suspend fun processOutgoingQueue() {
     // Consuming as a flow ensures safe, reactive extraction
@@ -109,10 +126,12 @@ class WsClient(
       try {
         log.trace { "WsClient::processOutgoingQueue() sending ${pending.message} session: $session" }
         var clientSession = session
-        var delayCount = 0
+        var delayCount = 1
         while (clientSession == null) {
           delay(kotlin.math.ln(delayCount.toFloat()).toInt().milliseconds)
           delayCount++
+
+
           clientSession = session
         }
 
