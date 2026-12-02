@@ -1,6 +1,7 @@
 package io.github.danbrough.katty.demos
 
-import io.github.danbrough.katty.command.basicCommand
+import io.github.danbrough.katty.basicCommand
+import io.github.danbrough.katty.kattyCommandContextDefaultOrNull
 import io.github.danbrough.katty.logDemo
 import io.github.danbrough.katty.shellContext
 import io.github.danbrough.katty.shellContextAdd
@@ -19,7 +20,8 @@ private const val USAGE =
 val scopeDemo = basicCommand(
   "scopeDemo",
   USAGE,
-) { args ->
+) {
+  val args = input
   println("args: ${args.joinToString(",")} job: ${currentCoroutineContext().job}")
   val cmd = args.getOrNull(1) ?: run {
     info(USAGE)
@@ -29,7 +31,7 @@ val scopeDemo = basicCommand(
 
   when (args[1]) {
     "shell" -> {
-      log.debug { "shellCOntext:${shellContextOrNull()}" }
+      log.debug { "shellCOntext:${shellContextOrNull()} commandContext:${kattyCommandContextDefaultOrNull()}" }
     }
 
     "session" -> {

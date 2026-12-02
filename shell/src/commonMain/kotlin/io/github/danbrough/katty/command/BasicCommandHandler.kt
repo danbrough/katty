@@ -2,9 +2,13 @@ package io.github.danbrough.katty.command
 
 import com.github.ajalt.mordant.rendering.TextColors
 import com.github.ajalt.mordant.rendering.TextStyles
+import io.github.danbrough.katty.BasicCommand
+import io.github.danbrough.katty.BasicCommandJob
+import io.github.danbrough.katty.KattyCommand
 import io.github.danbrough.katty.KattyError
 import io.github.danbrough.katty.KattyShell
 import io.github.danbrough.katty.logKattyShell
+import kotlinx.coroutines.withContext
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -26,11 +30,11 @@ open class BasicCommandHandler(override val parent: CommandHandler? = null) : Co
   }
 
   operator fun set(name: String, description: String, job: BasicCommandJob) {
-    registerCommands(name to BasicCommand(description, job))
+    registerCommands(name to KattyCommand(helpText = description, job))
   }
 
   override suspend fun showHelp(shell: KattyShell) {
-    commands.mapValues { it.value.helpText() }.filter { it.value != null }.forEach {
+    commands.mapValues { it.value.helpText }.filter { it.value != null }.forEach {
       shell.info(TextColors.green(TextStyles.bold(it.key) + ":\t${it.value}"))
     }
   }
@@ -46,7 +50,12 @@ open class BasicCommandHandler(override val parent: CommandHandler? = null) : Co
 
     shell.run {
       if (commands.contains(cmdName)) {
-        commands[cmdName]?.invoke(this, args)
+        commands[cmdName]?.run {
+          val context = createContext(shell, args)
+          withContext(context) {
+            invoke(context)
+          }
+        }
       } else {
         throw KattyError.CommandNotFound(cmdName)
       }

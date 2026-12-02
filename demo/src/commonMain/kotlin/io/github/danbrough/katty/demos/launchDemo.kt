@@ -2,7 +2,7 @@ package io.github.danbrough.katty.demos
 
 import io.github.danbrough.katty.KattyShell
 import io.github.danbrough.katty.KattyUtils
-import io.github.danbrough.katty.command.basicCommand
+import io.github.danbrough.katty.basicCommand
 import io.github.danbrough.katty.isSingleRun
 import io.github.danbrough.katty.kattyShell
 import io.github.danbrough.katty.logDemo
@@ -12,7 +12,7 @@ import kotlin.time.Duration.Companion.seconds
 
 private val log = logDemo
 val LaunchDemoCommand = basicCommand("launch", "launches a coroutine") {
-  launchDemo(it.drop(1))
+  launchDemo(input.drop(1))
 }
 
 

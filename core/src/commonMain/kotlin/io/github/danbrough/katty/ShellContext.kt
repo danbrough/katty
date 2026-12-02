@@ -14,7 +14,7 @@ import kotlin.coroutines.CoroutineContext
 /**
  * Where objects attached to the lifetime of the [KattyShell] are stored.
  */
-open class ShellContext() : KattyContext {
+open class ShellContext() : AutoCloseable, CoroutineContext.Element {
   override val key: CoroutineContext.Key<*> = ShellContext
 
   companion object : CoroutineContext.Key<ShellContext>
@@ -66,8 +66,8 @@ suspend fun shellContextOrNull(): ShellContext? = currentCoroutineContext()[Shel
 suspend inline fun shellContext(): ShellContext =
   shellContextOrNull() ?: KattyError.errorMissingContext(ShellContext)
 
-suspend inline fun <reified E : CoroutineContext.Element> shellContext(key: CoroutineContext.Key<E>): E? =
-  shellContextOrNull()?.getFromContext(key)
+suspend inline fun <reified E : CoroutineContext.Element> shellContext(key: CoroutineContext.Key<E>): E =
+  shellContext().getFromContext(key)
 
 suspend fun <E : CoroutineContext.Element> shellContext(
   key: CoroutineContext.Key<E>, creator: () -> E
@@ -113,7 +113,25 @@ private class ContextProvider<T : CoroutineContext.Element>(
 
 suspend fun <T : CoroutineContext.Element> shellContextRegisterProvider(
   key: CoroutineContext.Key<T>, creator: suspend () -> T
-) {
-  shellContext().addToContext(key, creator)
-}
+) = shellContext().addToContext(key, creator)
 
+
+inline fun <reified T : CoroutineContext.Element> shellContextCommand(
+  cmdName: String,
+  key: CoroutineContext.Key<T>,
+  helpText: String = "$cmdName [start|stop]",
+  noinline creator: suspend () -> T,
+) = object : KattyCommand<List<String>, Unit>(helpText) {
+
+  override suspend fun initialize() {
+    shellContextRegisterProvider(key, creator)
+  }
+
+  override suspend fun invoke(context: KattyCommandContext<List<String>>): Unit = context.run {
+    when (val action = input.getOrNull(1)) {
+      "stop" -> shellContextRemove(key)
+      null, "start" -> shellContext<T>(key)
+      else -> warn("$cmdName: invalid action: $action")
+    }
+  }
+}

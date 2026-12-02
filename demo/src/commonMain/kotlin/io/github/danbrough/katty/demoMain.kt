@@ -3,11 +3,8 @@ package io.github.danbrough.katty
 
 import com.github.ajalt.mordant.rendering.TextColors
 import com.github.ajalt.mordant.rendering.TextStyles
-import io.github.danbrough.katty.command.BasicCommand
 import io.github.danbrough.katty.command.BasicCommandHandler
-import io.github.danbrough.katty.command.basicCommand
 import io.github.danbrough.katty.config.registerConfigCommands
-import io.github.danbrough.katty.demos.AppDemoCommand
 import io.github.danbrough.katty.demos.ContextDemo
 import io.github.danbrough.katty.demos.DemoMarkDownCommand
 import io.github.danbrough.katty.demos.DemoMordantCommand
@@ -16,9 +13,7 @@ import io.github.danbrough.katty.demos.LaunchDemoCommand
 import io.github.danbrough.katty.demos.SerializeDemoCommand
 import io.github.danbrough.katty.demos.mutableContextDemo
 import io.github.danbrough.katty.demos.scopeDemo
-import io.github.danbrough.katty.server.KattyServer
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -62,8 +57,8 @@ suspend fun demoMain(args: Array<String>, vararg extraCommands: Pair<String, Bas
     scopeDemo, ContextDemo,
     mutableContextDemo(),
     demoClientCommand(),
-    demoServerCommand(),
     LaunchDemoCommand, SerializeDemoCommand,
+    "server" to demoServerCommand(),
     basicCommand("forever", "Command that runs forever") {
       var n = 0
       while (true) {
@@ -81,13 +76,6 @@ suspend fun demoMain(args: Array<String>, vararg extraCommands: Pair<String, Bas
     history = DefaultHistory(Path(configDir, "history.txt")),
     welcomeMessage = "Welcome to the katty demo app"
   )
-
-  terminal.shellContext.addToContext(KattyServer) {
-    KattyServer(currentCoroutineContext()) {
-      wsShell()
-    }.also { it.start() }
-  }
-  terminal.commandRegistry["appDemo"] = AppDemoCommand
 
   runCatching {
     terminal.main(args.toList())

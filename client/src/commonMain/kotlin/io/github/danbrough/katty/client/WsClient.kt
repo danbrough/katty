@@ -1,12 +1,8 @@
 package io.github.danbrough.katty.client
 
-import io.github.danbrough.katty.KattyContext
 import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.MessageCodec
 import io.ktor.client.HttpClient
-import io.ktor.client.HttpClientConfig
-import io.ktor.client.engine.HttpClientEngineConfig
-import io.ktor.client.engine.HttpClientEngineFactory
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
@@ -23,36 +19,36 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.danbrough.klog.logger
 import kotlin.coroutines.CoroutineContext
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 
-internal val logClient = logger("KATTY_CLIENT")
 private val log = logClient
 
-//expect fun HttpClientConfig<HttpClientEngineConfig>.clientConfig()
-
-class WsClient(
-  val scope: CoroutineScope,
-  val url: String,
-  override val key: CoroutineContext.Key<*> = WsClient,
-  val codec: MessageCodec,
-  val clientEngine: HttpClientEngineFactory<*>,
-  clientConfig: HttpClientConfig<HttpClientEngineConfig>.() -> Unit = {},
-  val requestBuilder: HttpRequestBuilder.() -> Unit = {},
-  val sessionHandler: suspend DefaultClientWebSocketSession.(WsClient) -> Unit
-) : KattyContext {
-  companion object : CoroutineContext.Key<WsClient>
-
-  private val client = HttpClient(clientEngine) {
+val httpClient: HttpClient by lazy {
+  HttpClient(ktorClientFactory()) {
     install(WebSockets) {
       pingIntervalMillis = 15_000 // Send app-level ping frames every 15s
     }
 
-    clientConfig()
+    clientEngineConfig()
   }
+}
+
+class WsClient(
+  val scope: CoroutineScope,
+  val url: String,
+  val codec: MessageCodec,
+  override val key: CoroutineContext.Key<*> = WsClient,
+  val requestBuilder: HttpRequestBuilder.() -> Unit = {},
+  val sessionHandler: suspend DefaultClientWebSocketSession.(WsClient) -> Unit
+) : AutoCloseable, CoroutineContext.Element {
+  companion object : CoroutineContext.Key<WsClient>
+
 
   private var session: DefaultClientWebSocketSession? = null
 
@@ -88,7 +84,7 @@ class WsClient(
       while (isActive) {
         try {
           // Establishes a persistent, reusable WebSockets stream
-          client.webSocket(wsUrl, requestBuilder) {
+          httpClient.webSocket(wsUrl, requestBuilder) {
             session = this
             sessionHandler(this@WsClient)
           }
@@ -109,6 +105,20 @@ class WsClient(
   }
 
 
+  private var baseDelayMs: Long = 200L
+  private val maxDelayMs: Long = 30_000L
+  private val maxRetries: Int = 10
+
+  private fun calculateBackoffDelay(currentAttempt: Int): Long {
+    val exponentialDelay = min(
+      maxDelayMs.toDouble(),
+      baseDelayMs * 2.0.pow(currentAttempt)
+    ).toLong()
+
+    // Full Jitter: random value between 0 and exponentialDelay
+    return Random.nextLong(0, exponentialDelay + 1)
+  }
+
   // 4. The underlying Queue Worker
   private suspend fun processOutgoingQueue() {
     // Consuming as a flow ensures safe, reactive extraction
@@ -116,10 +126,12 @@ class WsClient(
       try {
         log.trace { "WsClient::processOutgoingQueue() sending ${pending.message} session: $session" }
         var clientSession = session
-        var delayCount = 0
+        var delayCount = 1
         while (clientSession == null) {
           delay(kotlin.math.ln(delayCount.toFloat()).toInt().milliseconds)
           delayCount++
+
+
           clientSession = session
         }
 

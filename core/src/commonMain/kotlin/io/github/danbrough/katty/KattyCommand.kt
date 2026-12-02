@@ -1,29 +1,48 @@
 package io.github.danbrough.katty
 
-import io.github.danbrough.katty.KattyCommand.Context
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
 
 
-abstract class KattyCommand<C : Context, R>(protected val command: (suspend C.() -> R)? = null) {
+open class KattyCommandContext<A>(val shell: KattyShell, open val input: A) :
+  CoroutineContext.Element, KattyShell by shell {
+  companion object : CoroutineContext.Key<KattyCommandContext<*>>
 
-  open class Context(
-    shell: KattyShell, val args: List<String>
-  ) : KattyShell by shell
+  override val key: CoroutineContext.Key<*> = KattyCommandContext
+}
 
-  open val help: String = "No help available"
+suspend fun kattyCommandContextDefault(): BasicCommandContext = kattyCommandContext()
+suspend fun kattyCommandContextDefaultOrNull(): BasicCommandContext? =
+  kattyCommandContextOrNull()
 
-  suspend fun run(shell: KattyShell, args: List<String>): R = invoke(context(shell, args))
+
+suspend inline fun <T> kattyCommandContext(): KattyCommandContext<T> =
+  kattyCommandContextOrNull<T>() ?: KattyError.errorMissingContext(KattyCommandContext)
+
+@Suppress("UNCHECKED_CAST")
+suspend inline fun <T> kattyCommandContextOrNull(): KattyCommandContext<T>? =
+  currentCoroutineContext()[KattyCommandContext] as? KattyCommandContext<T>
+
+
+open class KattyCommand<A, R>(
+  open var helpText: String? = null,
+  open var command: (suspend KattyCommandContext<A>.() -> R)? = null
+) {
 
   open suspend fun initialize() = Unit
+  open suspend fun createContext(shell: KattyShell, input: A): KattyCommandContext<A> =
+    KattyCommandContext(shell, input)
 
-  abstract suspend fun context(shell: KattyShell, args: List<String>): C
-
-  open suspend operator fun invoke(context: C): R =
+  open suspend operator fun invoke(context: KattyCommandContext<A>): R = withContext(context) {
     command?.invoke(context) ?: error("No command specified")
+  }
 }
 
-open class KattyCommandBasic<C : Context>(
-  val contextBuilder: (KattyShell, List<String>) -> C, command: (suspend C.() -> Unit)? = null
-) : KattyCommand<C, Unit>(command) {
-  override suspend fun context(shell: KattyShell, args: List<String>): C =
-    contextBuilder(shell, args)
-}
+typealias BasicCommandContext = KattyCommandContext<List<String>>
+typealias BasicCommandJob = suspend BasicCommandContext.() -> Unit
+typealias BasicCommand = KattyCommand<List<String>, Unit>
+
+
+fun basicCommand(cmdName: String, helpText: String, job: BasicCommandJob) =
+  cmdName to BasicCommand(helpText, job)

@@ -13,8 +13,8 @@ import com.github.ajalt.mordant.terminal.Terminal
 import com.github.ajalt.mordant.widgets.Caption
 import com.github.ajalt.mordant.widgets.HorizontalRule
 import io.github.danbrough.katty.Bashy
+import io.github.danbrough.katty.BasicCommand
 import io.github.danbrough.katty.KattyTerminal
-import io.github.danbrough.katty.command.BasicCommand
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -24,8 +24,7 @@ import kotlinx.io.writeString
 
 val DemoConfigCommand = BasicCommand("config demo") {
   println("config demo")
-  this as KattyTerminal
-  mergeDemo()
+  (shell as KattyTerminal).mergeDemo()
 }
 
 

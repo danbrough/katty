@@ -1,17 +1,21 @@
-package io.github.danbrough.katty// src/commonMain/kotlin/CborFrameCodec.kt
+package io.github.danbrough.katty.codec// src/commonMain/kotlin/CborFrameCodec.kt
 import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.MessageCodec
 import korlibs.io.compression.compress
 import korlibs.io.compression.deflate.Deflate
 import korlibs.io.compression.uncompress
+import kotlinx.serialization.BinaryFormat
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 
-object CborFrameCodec : MessageCodec {
+class BinaryMessageCodec(val cbor: BinaryFormat) : MessageCodec {
 
 
-  const val FLAG_RAW: Byte = 0x00
-  const val FLAG_DEFLATE: Byte = 0x01
+  companion object {
+
+    const val FLAG_RAW: Byte = 0x00
+    const val FLAG_DEFLATE: Byte = 0x01
+  }
 
 
   /**
