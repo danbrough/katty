@@ -1,6 +1,7 @@
 package io.github.danbrough.katty
 
 import io.github.danbrough.katty.client.WsClient
+import io.github.danbrough.katty.messages.Exit
 import io.github.danbrough.katty.messages.KattyMessage
 import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
@@ -57,6 +58,10 @@ fun demoClientCommand() = basicCommand("client", USAGE) {
     }
 
     "stop" -> shellContextRemove(WsClient)
+
+    "exit" -> shellContext(WsClient).enqueueMessage(Exit).also {
+      info("exit received: $it")
+    }
 
     "message" -> {
       val msg = args.getOrNull(1) ?: "Hello from WsClient"

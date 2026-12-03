@@ -111,8 +111,7 @@ class WsClient(
 
   private fun calculateBackoffDelay(currentAttempt: Int): Long {
     val exponentialDelay = min(
-      maxDelayMs.toDouble(),
-      baseDelayMs * 2.0.pow(currentAttempt)
+      maxDelayMs.toDouble(), baseDelayMs * 2.0.pow(currentAttempt)
     ).toLong()
 
     // Full Jitter: random value between 0 and exponentialDelay
@@ -136,6 +135,7 @@ class WsClient(
         }
 
         clientSession.send(Frame.Binary(fin = true, codec.encode(pending.message)))
+
 
         //session!!.send(Frame.Binary(true, pending.message.asBinary(cbor)))
       } catch (e: Exception) {

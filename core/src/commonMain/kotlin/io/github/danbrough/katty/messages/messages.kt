@@ -25,6 +25,11 @@ data class ResultMessage(val success: Boolean, val message: String? = null) : Ka
 
 val SuccessMessage = ResultMessage(true)
 
+@SerialName("Exit")
+@Serializable
+data object Exit : KattyMessage()
+
+
 interface MessageCodec {
   fun encode(message: KattyMessage): ByteArray
   fun decode(data: ByteArray): KattyMessage
@@ -49,6 +54,7 @@ inline fun <reified T : KattyMessage> kattySerializersModule(messages: List<KCla
     polymorphic(KattyMessage::class) {
       subclass(ResultMessage::class)
       subclass(Data::class)
+      subclass(Exit::class)
       for (message in messages) {
         @Suppress("UNCHECKED_CAST") subclass(message as KClass<KattyMessage>, message.serializer())
       }

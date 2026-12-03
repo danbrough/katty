@@ -22,7 +22,7 @@ kotlin {
   androidNativeArm64()*/
 
   if (HostManager.hostIsMac) {
-    macosX64()
+    //macosX64()
     macosArm64()
   }
 

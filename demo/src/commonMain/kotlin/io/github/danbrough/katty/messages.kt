@@ -14,9 +14,10 @@ import kotlinx.serialization.json.Json
 data class StringMessage(val msg: String) : KattyMessage()
 
 
-
-
-fun demoSerializersModule() = kattySerializersModule<KattyMessage>().withKattyMessages(StringMessage::class)
+fun demoSerializersModule() =
+  kattySerializersModule<KattyMessage>().withKattyMessages(
+    StringMessage::class,
+  )
 
 val cbor = Cbor {
   serializersModule = demoSerializersModule()

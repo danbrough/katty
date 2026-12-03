@@ -1,5 +1,6 @@
 package io.github.danbrough.katty
 
+import io.github.danbrough.katty.messages.Exit
 import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.SuccessMessage
 import io.github.danbrough.katty.server.KattyServer
@@ -13,9 +14,12 @@ import io.ktor.websocket.readBytes
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 
 private val log = logDemo
 
@@ -24,7 +28,8 @@ fun demoServerCommand() = shellContextCommand("server", KattyServer, "server [st
   val cmdContext = kattyCommandContextDefault()
   log.warn { "KattyServer::commandContext: $cmdContext" }
 
-  KattyServer(shellContext().scope.coroutineContext) {
+
+  KattyServer(shellContext().scope.coroutineContext) { server ->
     routing {
       get("/") {
         call.respondText {
@@ -41,21 +46,31 @@ fun demoServerCommand() = shellContextCommand("server", KattyServer, "server [st
         }
       }
     }
-    wsShell()
+
+    wsShell(server)
   }.also { it.start() }
 }
 
 fun Application.wsShell(
-  path: String = KattyServer.DEFAULT_WEBSOCKET_PATH
+  server: KattyServer, path: String = KattyServer.DEFAULT_WEBSOCKET_PATH
 ) = routing {
   webSocket(path) {
     log.info { "wsShell() new connection .." }
     try {
 
 
-      sendMessage(SuccessMessage)
+      launch {
+        var count = 0
+        while (true) {
+          log.trace { "wsShell count: ${count++}" }
+          sendMessage(StringMessage("count: $count"))
+          delay(5.seconds)
+        }
+      }
 
+      sendMessage(SuccessMessage)
       log.trace { "sent ok" }
+
       var count = 0
 
       for (frame in incoming) {
@@ -65,6 +80,13 @@ fun Application.wsShell(
 
             val msg = CborMessageCodec.decode<KattyMessage>(frame.readBytes())
             log.debug { "received KattyMessage: $msg" }
+            if (msg == Exit) {
+              log.warn { "received exit message" }
+              sendMessage(SuccessMessage)
+              log.warn { "closing server: $server" }
+              shellContextRemove(KattyServer)
+              return@webSocket
+            }
             sendMessage(StringMessage("Thanks for that message [$msg]: count: ${count++}"))
 
             /*            // Parse CBOR payload into shared common metadata model
