@@ -17,31 +17,32 @@ import io.ktor.server.routing.IgnoreTrailingSlash
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.pingPeriod
 import io.ktor.server.websocket.timeout
-import org.danbrough.klog.logger
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
-
-internal val logServer = logger("KATTY_SERVER")
 
 private val log = logServer
 
 
 open class KattyServer(
-  val parentContext: CoroutineContext,
-  val host: String = "127.0.0.1",
-  val port: Int = DEFAULT_WEBSERVER_PORT,
-  val engineFactory: ApplicationEngineFactory<*, *> = CIO,
-  private val engineConfiguration: ApplicationEngine.Configuration.() -> Unit = {},
-  private val applicationConfiguration: suspend Application.(KattyServer) -> Unit = {}
-) : AutoCloseable, CoroutineContext.Element {
+  override val key: CoroutineContext.Key<*> = KattyServer, config: KattyServer.() -> Unit
+) : CoroutineContext.Element, AutoCloseable {
+
+  var port: Int = DEFAULT_WEBSERVER_PORT
+  var bindAddress: String = "127.0.0.1"
+  var path: String = DEFAULT_WEBSOCKET_PATH
+  var engineFactory: ApplicationEngineFactory<*, *> = CIO
+  var engineConfiguration: ApplicationEngine.Configuration.() -> Unit = {}
+  var applicationConfiguration: suspend Application.(KattyServer) -> Unit = {}
+  private lateinit var engine: EmbeddedServer<*, *>
+
+  init {
+    apply(config)
+  }
+
   companion object : CoroutineContext.Key<KattyServer> {
     const val DEFAULT_WEBSOCKET_PATH = "/ws"
     const val DEFAULT_WEBSERVER_PORT = 8080
   }
-
-  override val key: CoroutineContext.Key<*> = KattyServer
-
-  lateinit var engine: EmbeddedServer<*, *>
 
   protected open fun configureEngine(configuration: ApplicationEngine.Configuration): Unit =
     configuration.run {
@@ -50,20 +51,37 @@ open class KattyServer(
       }
 
       connector {
-        host = this@KattyServer.host
+        host = this@KattyServer.bindAddress
         port = this@KattyServer.port
       }
 
       engineConfiguration()
     }
 
+
+  open suspend fun start() {
+    val singleRun = isSingleRun()
+    log.trace { "KattyServer::start() singleRun:$singleRun commandContext: ${kattyCommandContextDefault()}" }
+
+
+    engine = embeddedServer(factory = engineFactory, rootConfig = serverConfig {
+      //parentCoroutineContext = this@KattyServerOld.parentContext TODO
+      module {
+        configureApplication(this)
+      }
+    }, configure = {
+      this@KattyServer.configureEngine(this)
+    })
+
+    engine.startSuspend(wait = singleRun)
+  }
+
   protected open suspend fun configureApplication(application: Application): Unit =
     application.run {
 
       install(IgnoreTrailingSlash)
 
-      install(ForwardedHeaders)
-      /*  install(XForwardedHeaders) {
+      install(ForwardedHeaders)/*  install(XForwardedHeaders) {
           // Use the first proxy IP in the X-Forwarded-For chain
           useFirstProxy()
         }*/
@@ -78,34 +96,11 @@ open class KattyServer(
       applicationConfiguration(this@KattyServer)
     }
 
-  open suspend fun start() {
-    val singleRun = isSingleRun()
-    log.trace { "KattyServer::start() singleRun:$singleRun commandContext: ${kattyCommandContextDefault()}" }
-
-
-    engine = embeddedServer(
-      factory = engineFactory,
-      rootConfig = serverConfig {
-        parentCoroutineContext = this@KattyServer.parentContext
-        module {
-          configureApplication(this)
-        }
-      },
-      configure = {
-        this@KattyServer.configureEngine(this)
-      }
-    )
-
-    engine.startSuspend(wait = singleRun)
-  }
-
 
   override fun close() {
     log.info { "KattyServer::close() .. stopping engine .." }
-    if (::engine.isInitialized)
-      engine.stop()
+    if (::engine.isInitialized) engine.stop()
   }
-
 }
 
 

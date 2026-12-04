@@ -58,7 +58,7 @@ suspend fun demoMain(args: Array<String>, vararg extraCommands: Pair<String, Bas
     mutableContextDemo(),
     demoClientCommand(),
     LaunchDemoCommand, SerializeDemoCommand,
-    "server" to demoServerCommand(),
+    demoServerCommand(),
     basicCommand("forever", "Command that runs forever") {
       var n = 0
       while (true) {

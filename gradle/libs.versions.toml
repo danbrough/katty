@@ -30,6 +30,7 @@ agp = "9.5.3"
 ##⬆= "9.6.0-alpha05"
 ##⬆= "9.6.0-alpha06"
 ##⬆= "9.6.0-alpha07"
+##⬆= "9.6.0-alpha08"
 
 # https://github.com/Kotlin/dokka
 dokka = "2.3.0"

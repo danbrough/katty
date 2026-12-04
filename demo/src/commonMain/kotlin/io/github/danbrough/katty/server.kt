@@ -3,7 +3,7 @@ package io.github.danbrough.katty
 import io.github.danbrough.katty.messages.Exit
 import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.SuccessMessage
-import io.github.danbrough.katty.server.KattyServer
+import io.github.danbrough.katty.server.KattyServerOld
 import io.ktor.server.application.Application
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
@@ -24,35 +24,37 @@ import kotlin.time.Duration.Companion.seconds
 private val log = logDemo
 
 
-fun demoServerCommand() = shellContextCommand("server", KattyServer, "server [start|remove]") {
-  val cmdContext = kattyCommandContextDefault()
-  log.warn { "KattyServer::commandContext: $cmdContext" }
+fun demoServerCommand() =
+  shellContextCommand("serverOld", KattyServerOld, "serverOld [start|remove]") {
+    val cmdContext = kattyCommandContextDefault()
+    log.warn { "KattyServer::commandContext: $cmdContext" }
 
 
-  KattyServer(shellContext().scope.coroutineContext) { server ->
-    routing {
-      get("/") {
-        call.respondText {
-          """
+    KattyServerOld(shellContext().scope.coroutineContext) { server ->
+      routing {
+        get("/") {
+          call.respondText {
+            """
             Welcome to the demo server at ${
-            Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-          }
+              Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+            }
             thread: ${KattyUtils.threadName()} coroutineName: ${currentCoroutineContext()[CoroutineName]}
             shellContext: ${shellContextOrNull()}
             terminal: ${kattyShellOrNull()}
             message: ${currentCoroutineContext()[Message]}
             
           """.trimIndent()
+          }
         }
       }
-    }
 
-    wsShell(server)
-  }.also { it.start() }
-}
+      wsShell(server)
+    }.also { it.start() }
+  }
+
 
 fun Application.wsShell(
-  server: KattyServer, path: String = KattyServer.DEFAULT_WEBSOCKET_PATH
+  server: KattyServerOld, path: String = KattyServerOld.DEFAULT_WEBSOCKET_PATH
 ) = routing {
   webSocket(path) {
     log.info { "wsShell() new connection .." }
@@ -84,7 +86,7 @@ fun Application.wsShell(
               log.warn { "received exit message" }
               sendMessage(SuccessMessage)
               log.warn { "closing server: $server" }
-              shellContextRemove(KattyServer)
+              shellContextRemove(KattyServerOld)
               return@webSocket
             }
             sendMessage(StringMessage("Thanks for that message [$msg]: count: ${count++}"))

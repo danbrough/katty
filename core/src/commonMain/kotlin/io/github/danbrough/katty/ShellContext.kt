@@ -121,7 +121,7 @@ inline fun <reified T : CoroutineContext.Element> shellContextCommand(
   key: CoroutineContext.Key<T>,
   helpText: String = "$cmdName [start|stop]",
   noinline creator: suspend () -> T,
-) = object : KattyCommand<List<String>, Unit>(helpText) {
+) = cmdName to object : BasicCommand(helpText) {
 
   override suspend fun initialize() {
     shellContextRegisterProvider(key, creator)
