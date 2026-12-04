@@ -17,14 +17,15 @@ import io.ktor.server.routing.IgnoreTrailingSlash
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.pingPeriod
 import io.ktor.server.websocket.timeout
+import org.danbrough.klog.logger
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
 
-private val log = logServer
+private val log = logger("KATTY_SERVER")
 
 
 open class KattyServer(
-  override val key: CoroutineContext.Key<*> = KattyServer, config: KattyServer.() -> Unit
+  override val key: CoroutineContext.Key<*> = KattyServer
 ) : CoroutineContext.Element, AutoCloseable {
 
   var port: Int = DEFAULT_WEBSERVER_PORT
@@ -35,13 +36,13 @@ open class KattyServer(
   var applicationConfiguration: suspend Application.(KattyServer) -> Unit = {}
   private lateinit var engine: EmbeddedServer<*, *>
 
-  init {
-    apply(config)
-  }
-
   companion object : CoroutineContext.Key<KattyServer> {
     const val DEFAULT_WEBSOCKET_PATH = "/ws"
     const val DEFAULT_WEBSERVER_PORT = 8080
+
+    operator fun invoke(
+      key: CoroutineContext.Key<*> = KattyServer, config: KattyServer.() -> Unit
+    ): KattyServer = KattyServer(key).apply(config)
   }
 
   protected open fun configureEngine(configuration: ApplicationEngine.Configuration): Unit =
