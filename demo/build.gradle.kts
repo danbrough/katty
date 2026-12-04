@@ -18,7 +18,7 @@ kotlin {
         implementation(projects.shell)
         implementation(projects.server)
         implementation(projects.client)
-        implementation(projects.codec)
+
         implementation(libs.ktor.client.cio)
 
         implementation(libs.kotlinx.datetime)

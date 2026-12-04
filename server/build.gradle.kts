@@ -12,6 +12,7 @@ kotlin {
     commonMain {
       dependencies {
         api(projects.core)
+        api(projects.codec)
         implementation(libs.klog)
         implementation(libs.ktor.network)
         implementation(libs.ktor.io)

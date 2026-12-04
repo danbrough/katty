@@ -3,6 +3,7 @@ package io.github.danbrough.katty
 import io.github.danbrough.katty.client.WsClient
 import io.github.danbrough.katty.messages.Exit
 import io.github.danbrough.katty.messages.KattyMessage
+import io.github.danbrough.katty.messages.ResultMessage
 import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
@@ -65,7 +66,9 @@ fun demoClientCommand() = basicCommand("client", USAGE) {
 
     "message" -> {
       val msg = args.getOrNull(1) ?: "Hello from WsClient"
-      shellContext(WsClient, ::createWsClient).enqueueMessage(StringMessage(msg))
+      shellContext(WsClient, ::createWsClient).enqueueMessage(ResultMessage(true, msg)).also {
+        success("response to $msg -> $it")
+      }
     }
   }
 }

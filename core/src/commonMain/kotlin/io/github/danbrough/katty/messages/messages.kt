@@ -21,9 +21,11 @@ abstract class KattyMessage
 
 @SerialName("RESULT")
 @Serializable
-data class ResultMessage(val success: Boolean, val message: String? = null) : KattyMessage()
-
-val SuccessMessage = ResultMessage(true)
+data class ResultMessage(val success: Boolean, val message: String? = null) : KattyMessage() {
+  companion object {
+    val SUCCESS = ResultMessage(true)
+  }
+}
 
 @SerialName("Exit")
 @Serializable
@@ -49,7 +51,7 @@ data class Data(
 }
 
 @OptIn(InternalSerializationApi::class)
-inline fun <reified T : KattyMessage> kattySerializersModule(messages: List<KClass<out T>> = emptyList()) =
+fun <T : KattyMessage> kattySerializersModule(messages: List<KClass<out T>> = emptyList()) =
   SerializersModule {
     polymorphic(KattyMessage::class) {
       subclass(ResultMessage::class)
@@ -62,8 +64,11 @@ inline fun <reified T : KattyMessage> kattySerializersModule(messages: List<KCla
     polymorphic(KattyPayload::class) {}
   }
 
+
+fun kattyDefaultSerializersModule() = kattySerializersModule<KattyMessage>()
+
 @OptIn(InternalSerializationApi::class)
-inline fun <reified T : KattyMessage> SerializersModule.withKattyMessages(vararg messages: KClass<out T>): SerializersModule =
+fun <T : KattyMessage> SerializersModule.withKattyMessages(vararg messages: KClass<out T>): SerializersModule =
   this + SerializersModule {
     polymorphic(KattyMessage::class) {
       messages.forEach {
@@ -73,7 +78,7 @@ inline fun <reified T : KattyMessage> SerializersModule.withKattyMessages(vararg
   }
 
 @OptIn(InternalSerializationApi::class)
-inline fun <reified P : KattyPayload> SerializersModule.withKattyPayloads(vararg payloads: KClass<out P>): SerializersModule =
+fun <P : KattyPayload> SerializersModule.withKattyPayloads(vararg payloads: KClass<out P>): SerializersModule =
   this + SerializersModule {
     polymorphic(KattyPayload::class) {
       payloads.forEach {
