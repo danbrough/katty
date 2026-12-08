@@ -12,7 +12,6 @@ import com.github.ajalt.mordant.rendering.Widget
 import com.github.ajalt.mordant.terminal.Terminal
 import com.github.ajalt.mordant.widgets.Caption
 import com.github.ajalt.mordant.widgets.HorizontalRule
-import io.github.danbrough.katty.command.BasicCommandHandler
 import io.github.danbrough.katty.command.CommandExecutor
 import io.github.danbrough.katty.command.CommandHandler
 import kotlinx.coroutines.CancellationException
@@ -312,7 +311,6 @@ open class KattyTerminal(
 
 
     withContext(shellContext) {
-      (commandHandler as? BasicCommandHandler)?.initialize()
 
       commandRegistry.values.forEach {
         it.initialize()
