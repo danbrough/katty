@@ -19,7 +19,7 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
   }
 
   override suspend fun invoke(context: KattyCommandContext<List<String>>) {
-    
+
   }
 }
 
@@ -28,7 +28,7 @@ class ChatClient(override val key: CoroutineContext.Key<*> = ChatClient) : Corou
   companion object : CoroutineContext.Key<ChatClient>
 
   override fun close() {
-    TODO("Not yet implemented")
+    log.warn { "ChatClient::close()" }
   }
 }
 
