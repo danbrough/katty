@@ -9,7 +9,7 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
 publish = { id = "com.vanniktech.maven.publish", version.ref = "publish" }
-ktor = { id = "io.ktor.plugin", version.ref = "ktor" }
+#ktor = { id = "io.ktor.plugin", version.ref = "ktor" }
 kotlinx-atomicfu = { id = "org.jetbrains.kotlinx.atomicfu", version.ref = "kotlinx-atomicfu" }
 
 [versions]
@@ -35,7 +35,7 @@ agp = "9.5.3"
 # https://github.com/Kotlin/dokka
 dokka = "2.3.0"
 # https://github.com/willowtreeapps/assertk
-assertk = "0.28.1"
+#assertk = "0.28.1"
 # https://github.com/jline/jline3
 #jline = "4.4.6"
 # https://gradleup.com/shadow/
@@ -58,52 +58,50 @@ logback = "1.6.8"
 [libraries]
 
 korlibs-compression = { module = "com.soywiz:korlibs-compression", version.ref = "korlibs-compression" }
-logback-core = { module = "ch.qos.logback:logback-core", version.ref = "logback" }
+#logback-core = { module = "ch.qos.logback:logback-core", version.ref = "logback" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 #ktor
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
-ktor-client-json = { module = "io.ktor:ktor-client-json", version.ref = "ktor" }
+#ktor-client-json = { module = "io.ktor:ktor-client-json", version.ref = "ktor" }
 ktor-client-auth = { module = "io.ktor:ktor-client-auth", version.ref = "ktor" }
 ktor-client-encoding = { module = "io.ktor:ktor-client-encoding", version.ref = "ktor" }
 ktor-client-websockets = { module = "io.ktor:ktor-client-websockets", version.ref = "ktor" }
 ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
 ktor-client-curl = { module = "io.ktor:ktor-client-curl", version.ref = "ktor" }
-ktor-client-wasmjs = { module = "io.ktor:ktor-client-js-wasm-js", version.ref = "ktor" }
-ktor-client-js = { module = "io.ktor:ktor-client-js", version.ref = "ktor" }
+#ktor-client-wasmjs = { module = "io.ktor:ktor-client-js-wasm-js", version.ref = "ktor" }
+#ktor-client-js = { module = "io.ktor:ktor-client-js", version.ref = "ktor" }
 ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref = "ktor" }
-ktor-server-test-host-jvm = { module = "io.ktor:ktor-server-test-host-jvm", version.ref = "ktor" }
-ktor-server-curl = { module = "io.ktor:ktor-server-curl", version.ref = "ktor" }
-ktor-client-sse = { module = "io.ktor:ktor-client-sse", version.ref = "ktor" }
+#ktor-server-test-host-jvm = { module = "io.ktor:ktor-server-test-host-jvm", version.ref = "ktor" }
+#ktor-server-curl = { module = "io.ktor:ktor-server-curl", version.ref = "ktor" }
+#ktor-client-sse = { module = "io.ktor:ktor-client-sse", version.ref = "ktor" }
 ktor-network = { module = "io.ktor:ktor-network", version.ref = "ktor" }
 ktor-http = { module = "io.ktor:ktor-http", version.ref = "ktor" }
 ktor-io = { module = "io.ktor:ktor-io", version.ref = "ktor" }
 ktor-server-websockets = { module = "io.ktor:ktor-server-websockets", version.ref = "ktor" }
 ktor-server-cio = { module = "io.ktor:ktor-server-cio", version.ref = "ktor" }
 ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor" }
-ktor-server-sse = { module = "io.ktor:ktor-server-sse", version.ref = "ktor" }
+#ktor-server-sse = { module = "io.ktor:ktor-server-sse", version.ref = "ktor" }
 ktor-server-content-negotiation = { module = "io.ktor:ktor-server-content-negotiation", version.ref = "ktor" }
 ktor-server-auth = { module = "io.ktor:ktor-server-auth", version.ref = "ktor" }
 ktor-server-netty = { module = "io.ktor:ktor-server-netty-jvm", version.ref = "ktor" }
-ktor-server-compression = { module = "io.ktor:ktor-server-compression", version.ref = "ktor" }
+#ktor-server-compression = { module = "io.ktor:ktor-server-compression", version.ref = "ktor" }
 ktor-server-forwarded-header = { module = "io.ktor:ktor-server-forwarded-header", version.ref = "ktor" }
 ktor-client-android = { module = "io.ktor:ktor-client-android", version.ref = "ktor" }
-ktor-client-jvm = { module = "io.ktor:ktor-client-jvm", version.ref = "ktor" }
+#ktor-client-jvm = { module = "io.ktor:ktor-client-jvm", version.ref = "ktor" }
 ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 ktor-serialization-kotlinx-cbor = { module = "io.ktor:ktor-serialization-kotlinx-cbor", version.ref = "ktor" }
 ktor-network-tls-certificates = { module = "io.ktor:ktor-network-tls-certificates", version.ref = "ktor" }
 
-kotlincrypto-md = { module = "org.kotlincrypto.hash:md", version.ref = "kotlincrypto" }
-kotlincrypto-sha1 = { module = "org.kotlincrypto.hash:sha1", version.ref = "kotlincrypto" }
+#kotlincrypto-md = { module = "org.kotlincrypto.hash:md", version.ref = "kotlincrypto" }
+#kotlincrypto-sha1 = { module = "org.kotlincrypto.hash:sha1", version.ref = "kotlincrypto" }
 kotlincrypto-sha2 = { module = "org.kotlincrypto.hash:sha2", version.ref = "kotlincrypto" }
-kotlincrypto-sha3 = { module = "org.kotlincrypto.hash:sh3", version.ref = "kotlincrypto" }
-kotlincrypto-blake = { module = "org.kotlincrypto.hash:blake", version.ref = "kotlincrypto" }
+#kotlincrypto-sha3 = { module = "org.kotlincrypto.hash:sh3", version.ref = "kotlincrypto" }
+#kotlincrypto-blake = { module = "org.kotlincrypto.hash:blake", version.ref = "kotlincrypto" }
 
 klog = { module = "org.danbrough.klog:core", version.ref = "klog" }
 ktoml-core = { module = "com.akuleshov7:ktoml-core", version.ref = "ktoml" }
-#ktoml-core = { module = "io.github.danbrough:ktoml-core", version.ref = "ktoml" }
 ktoml-file = { module = "com.akuleshov7:ktoml-file", version.ref = "ktoml" }
-#ktoml-file = { module = "io.github.danbrough:ktoml-file", version.ref = "ktoml" }
 
 clikt = { module = "com.github.ajalt.clikt:clikt", version.ref = "clikt" }
 gradle-kotlin-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -115,7 +113,7 @@ gradle-publish-plugin = { module = "com.vanniktech:gradle-maven-publish-plugin",
 gradle-dokka-plugin = { module = "org.jetbrains.dokka:dokka-gradle-plugin", version.ref = "dokka" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlinx-io-core = { module = "org.jetbrains.kotlinx:kotlinx-io-core", version.ref = "kotlinx-io" }
-assertk = { module = "com.willowtreeapps.assertk:assertk", version.ref = "assertk" }
+#assertk = { module = "com.willowtreeapps.assertk:assertk", version.ref = "assertk" }
 #jline = { module = "org.jline:jline", version.ref = "jline" }
 mordant = { module = "com.github.ajalt.mordant:mordant", version.ref = "mordant" }
 mordant-coroutines = { module = "com.github.ajalt.mordant:mordant-coroutines", version.ref = "mordant" }
@@ -126,4 +124,4 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 kotlinx-serialization-cbor = { module = "org.jetbrains.kotlinx:kotlinx-serialization-cbor", version.ref = "kotlinx-serialization" }
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
-kotlinx-coroutines-jvm = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm", version.ref = "kotlinx-coroutines" }
+#kotlinx-coroutines-jvm = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm", version.ref = "kotlinx-coroutines" }

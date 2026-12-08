@@ -1,7 +1,6 @@
 package io.github.danbrough.katty.messages
 
 import kotlinx.serialization.BinaryFormat
-import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Polymorphic
 import kotlinx.serialization.PolymorphicSerializer
@@ -16,8 +15,11 @@ import kotlinx.serialization.serializer
 import kotlin.reflect.KClass
 
 
+interface KattyRequestMessage
+interface KattyResponseMessage
+
 @Serializable
-abstract class KattyMessage
+abstract class KattyMessage(open var id: String? = null)
 
 @SerialName("RESULT")
 @Serializable
@@ -42,7 +44,7 @@ interface KattyPayload
 @Serializable
 @SerialName("DATA")
 data class Data(
-  @Polymorphic val payload: KattyPayload, @EncodeDefault(EncodeDefault.Mode.ALWAYS) val id: Int = 2
+  @Polymorphic val payload: KattyPayload
 ) : KattyMessage() {
   inline fun <reified T : KattyPayload> payloadOrNull(): T? = payload as? T
 

@@ -6,6 +6,7 @@ import io.github.danbrough.katty.kattyCommandContextDefault
 import io.github.danbrough.katty.kattyShell
 import io.github.danbrough.katty.logDemo
 import io.github.danbrough.katty.shellContext
+import io.github.danbrough.katty.shellContextOrNull
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -44,8 +45,10 @@ val ContextDemo = basicCommand("context", "Context demos") {
   val args = input
   info("args: $args")
 
-  val shell = shellContext()
+
+  val shell = shellContextOrNull()
   info("shell: $shell")
+  if (shell == null) return@basicCommand
   info("terminal: ${kattyShell()}")
   info("commandContext: ${kattyCommandContextDefault()}")
 

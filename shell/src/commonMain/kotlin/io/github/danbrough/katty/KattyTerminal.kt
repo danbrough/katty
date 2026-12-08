@@ -73,7 +73,7 @@ open class KattyTerminal(
   }
 
   override suspend fun runCommand(args: List<String>, singleCommandRun: Boolean) {
-    executor.execute(args, singleCommandRun) {
+    executor.execute(this, singleCommandRun) {
       cursorPos = 0
       currentLine.clear()
       println()
@@ -289,7 +289,7 @@ open class KattyTerminal(
     }.exceptionOrNull()?.also {
       it.printStackTrace()
     }
-    executor.shutdown()
+    executor.close()
     if (cursorPos != 0) print(SystemLineSeparator)
     println("Bye!")
     cursorPos = 0
@@ -309,6 +309,7 @@ open class KattyTerminal(
     val interactive = removeArgIf("-i") || args.isEmpty()
     log.trace { "interactive: $interactive args.count: ${args.size}" }
     shellContext.addToContext(this@KattyTerminal)
+
 
     withContext(shellContext) {
       (commandHandler as? BasicCommandHandler)?.initialize()

@@ -1,11 +1,13 @@
 package io.github.danbrough.katty.command
 
-import io.github.danbrough.katty.KattyUtils
+import io.github.danbrough.katty.AbstractKattyShell
+import io.github.danbrough.katty.KattyShellKey
 import io.github.danbrough.katty.ShellContext
 import io.github.danbrough.katty.SingleRun
 import io.github.danbrough.katty.logKattyShell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlin.coroutines.EmptyCoroutineContext
@@ -22,12 +24,13 @@ open class CommandExecutor() : ShellContext() {
    * Starts a new command. If one is already running, it will be cancelled first.
    */
   fun execute(
-    args: List<String>, singleRun: Boolean = false, command: suspend () -> Unit
+    shell: AbstractKattyShell, singleRun: Boolean = false, command: suspend () -> Unit
   ): Job {
 
     val ctx = if (singleRun) SingleRun else EmptyCoroutineContext
-    val job = scope.launch(ctx) {
+    val job = scope.launch(shell + ctx) {
 
+      log.error { "SHELL: ${currentCoroutineContext()[KattyShellKey]}" }
       try {
         command()
       } catch (e: CancellationException) {
@@ -54,18 +57,6 @@ open class CommandExecutor() : ShellContext() {
    */
   fun cancelCurrentJob(): Boolean = currentJob?.job?.cancel()?.let { true } ?: false
 
-
-  /**
-   * Wait for jobs to finish
-   */
-
-  suspend fun shutdown() {
-    log.trace { "CommandExecutor::shutdown() ${KattyUtils.threadName()} " }
-    close()
-    //log.trace { "CommandExecutor::supervisorJob.join()" }
-    //supervisorJob.join()
-    log.trace { "CommandExecutor::shutdown complete" }
-  }
 
   override fun close() {
     log.trace { "CommandExecutor::close()" }
