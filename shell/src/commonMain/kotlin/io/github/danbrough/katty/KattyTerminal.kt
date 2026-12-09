@@ -12,6 +12,7 @@ import com.github.ajalt.mordant.rendering.Widget
 import com.github.ajalt.mordant.terminal.Terminal
 import com.github.ajalt.mordant.widgets.Caption
 import com.github.ajalt.mordant.widgets.HorizontalRule
+import io.github.danbrough.katty.command.BasicCommandHandler
 import io.github.danbrough.katty.command.CommandExecutor
 import io.github.danbrough.katty.command.CommandHandler
 import kotlinx.coroutines.CancellationException
@@ -23,7 +24,6 @@ private val log = logKattyShell
 
 open class KattyTerminal(
   val commandHandler: CommandHandler,
-  val commandRegistry: MutableMap<String, KattyCommand<*, *>> = mutableMapOf(),
   val interactive: Boolean = true,
   val history: History = DefaultHistory(),
   val terminal: Terminal = Terminal(interactive = interactive),
@@ -77,15 +77,7 @@ open class KattyTerminal(
       currentLine.clear()
       println()
       runCatching {
-        commandRegistry[args[0]]?.also { cmd ->
-          @Suppress("UNCHECKED_CAST")
-          cmd as BasicCommand
-          val ctx = cmd.createContext(this, args)
-          withContext(ctx) {
-            cmd.invoke(ctx)
-          }
-
-        } ?: commandHandler.runCommand(this@KattyTerminal, args)
+        commandHandler.runCommand(this@KattyTerminal, args)
       }.exceptionOrNull().also {
         if (it == null) {
           if (singleCommandRun) return@execute
@@ -311,11 +303,7 @@ open class KattyTerminal(
 
 
     withContext(shellContext) {
-
-      commandRegistry.values.forEach {
-        it.initialize()
-      }
-
+      (commandHandler as? BasicCommandHandler)?.initialize()
       if (args.isNotEmpty()) {
         log.trace { "running command: $args" }
         withContext(SingleRun) {

@@ -17,8 +17,7 @@ kotlin {
       dependencies {
         implementation(libs.klog)
         implementation(projects.shell)
-        implementation(projects.server)
-        implementation(projects.client)
+        implementation(projects.net)
         implementation(libs.ktor.client.cio)
         implementation(libs.kotlinx.datetime)
         implementation(libs.kotlinx.io.core)

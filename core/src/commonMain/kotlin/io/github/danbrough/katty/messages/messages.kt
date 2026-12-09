@@ -34,11 +34,6 @@ data class ResultMessage(val success: Boolean, val message: String? = null) : Ka
 data object Exit : KattyMessage()
 
 
-interface MessageCodec {
-  fun encode(message: KattyMessage): ByteArray
-  fun decode(data: ByteArray): KattyMessage
-}
-
 interface KattyPayload
 
 @Serializable

@@ -1,7 +1,6 @@
 package io.github.danbrough.katty.demos
 
 import com.github.ajalt.mordant.widgets.HorizontalRule
-import io.github.danbrough.katty.CborMessageCodec
 import io.github.danbrough.katty.KattyShell
 import io.github.danbrough.katty.KattyTerminal
 import io.github.danbrough.katty.basicCommand
@@ -13,6 +12,7 @@ import io.github.danbrough.katty.messages.ResultMessage
 import io.github.danbrough.katty.messages.asBinary
 import io.github.danbrough.katty.messages.asJson
 import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.encodeToByteArray
 
 private val log = logDemo
 
@@ -35,9 +35,9 @@ fun KattyShell.test() {
   info("message2: $message2")
   println(HorizontalRule())
   val stringMessage = ResultMessage(true, "This is my string message")
-  val bData = CborMessageCodec.encode<KattyMessage>(stringMessage)
+  val bData = cbor.encodeToByteArray<KattyMessage>(stringMessage)
   info("stringMessage: $stringMessage bData.size = ${bData.size}")
-  val stringMessage2 = CborMessageCodec.decode<KattyMessage>(bData)
+  val stringMessage2 = cbor.decodeFromByteArray<KattyMessage>(bData)
   info("stringMessage2: $stringMessage2")
   println(HorizontalRule())
 }

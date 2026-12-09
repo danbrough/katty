@@ -18,7 +18,7 @@ fun demoServerCommand() = shellContextCommand("server", KattyServer, "server [st
   val cmdContext = kattyCommandContextDefault()
   log.warn { "KattyServer::commandContext: $cmdContext" }
 
-  KattyServer {
+  KattyServer(cbor) {
     kattyModule {
       routing {
         get("/") {

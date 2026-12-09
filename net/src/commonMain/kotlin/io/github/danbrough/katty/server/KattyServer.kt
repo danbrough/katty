@@ -1,11 +1,9 @@
 package io.github.danbrough.katty.server
 
-import io.github.danbrough.katty.codec.BinaryMessageCodec
 import io.github.danbrough.katty.isSingleRun
 import io.github.danbrough.katty.kattyCommandContextDefault
 import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.ResultMessage
-import io.github.danbrough.katty.messages.kattySerializersModule
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.application.serverConfig
@@ -26,17 +24,19 @@ import io.ktor.server.websocket.timeout
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readBytes
-import kotlinx.serialization.cbor.Cbor
-import org.danbrough.klog.logger
+import kotlinx.serialization.BinaryFormat
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.encodeToByteArray
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
 
-private val log = logger("KATTY_SERVER")
+private val log = logServer
+
 
 typealias KattyServerProtocol = suspend WebSocketServerSession.(server: KattyServer, message: KattyMessage, isFirst: Boolean) -> Unit
 
 open class KattyServer(
-  override val key: CoroutineContext.Key<*> = KattyServer
+  val binaryFormat: BinaryFormat, override val key: CoroutineContext.Key<*> = KattyServer
 ) : CoroutineContext.Element, AutoCloseable {
 
   var port: Int = DEFAULT_WEBSERVER_PORT
@@ -51,13 +51,8 @@ open class KattyServer(
 
   var protocol: KattyServerProtocol = { server, message, isFirst ->
     log.trace { "received message: $message isFirst: $isFirst .. sending success" }
-    sendKattyMessage(server.binaryCodec, ResultMessage(true, "thanks for $message"))
+    sendKattyMessage(binaryFormat, ResultMessage(true, "thanks for $message"))
   }
-
-  var binaryCodec: BinaryMessageCodec = BinaryMessageCodec(Cbor {
-    serializersModule = kattySerializersModule<KattyMessage>()
-  })
-
   private lateinit var engine: EmbeddedServer<*, *>
 
   companion object : CoroutineContext.Key<KattyServer> {
@@ -65,8 +60,10 @@ open class KattyServer(
     const val DEFAULT_WEBSERVER_PORT = 8080
 
     operator fun invoke(
-      key: CoroutineContext.Key<*> = KattyServer, config: KattyServer.() -> Unit
-    ): KattyServer = KattyServer(key).apply(config)
+      binaryFormat: BinaryFormat,
+      key: CoroutineContext.Key<*> = KattyServer,
+      config: KattyServer.() -> Unit
+    ): KattyServer = KattyServer(binaryFormat, key).apply(config)
   }
 
   open fun kattyModule(block: suspend Application.() -> Unit) {
@@ -133,7 +130,7 @@ open class KattyServer(
 }
 
 
-suspend fun Application.kattyDefaultModule(server: KattyServer) = routing {
+fun Application.kattyDefaultModule(server: KattyServer) = routing {
 
   webSocket(server.path) {
 
@@ -141,7 +138,7 @@ suspend fun Application.kattyDefaultModule(server: KattyServer) = routing {
     for (frame in incoming) {
       when (frame) {
         is Frame.Binary -> {
-          val message = frame.readKattyMessage(server.binaryCodec)
+          val message = frame.readKattyMessage(server.binaryFormat)
           server.protocol(this, server, message, isFirst)
           isFirst = false
         }
@@ -158,9 +155,9 @@ suspend fun Application.kattyDefaultModule(server: KattyServer) = routing {
   }
 }
 
-fun Frame.readKattyMessage(codec: BinaryMessageCodec): KattyMessage =
-  codec.decode<KattyMessage>((this as Frame.Binary).readBytes())
+fun Frame.readKattyMessage(format: BinaryFormat): KattyMessage =
+  format.decodeFromByteArray<KattyMessage>((this as Frame.Binary).readBytes())
 
 suspend fun WebSocketServerSession.sendKattyMessage(
-  codec: BinaryMessageCodec, message: KattyMessage
-) = send(Frame.Binary(fin = true, codec.encode(message)))
+  format: BinaryFormat, message: KattyMessage
+) = send(Frame.Binary(fin = true, format.encodeToByteArray(message)))

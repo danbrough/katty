@@ -23,13 +23,8 @@ val scopeDemo = basicCommand(
 ) {
   val args = input
   println("args: ${args.joinToString(",")} job: ${currentCoroutineContext().job}")
-  val cmd = args.getOrNull(1) ?: run {
-    info(USAGE)
-    return@basicCommand
-  }
-
-
-  when (args[1]) {
+  
+  when (args.getOrNull(1)) {
     "shell" -> {
       log.debug { "shellCOntext:${shellContextOrNull()} commandContext:${kattyCommandContextDefaultOrNull()}" }
     }
@@ -58,7 +53,9 @@ val scopeDemo = basicCommand(
             shellContext() += Thang("Thang_${count++}")*/
     }
 
-    else -> {}
+    else -> {
+      info(USAGE)
+    }
   }
 }
 
