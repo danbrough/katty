@@ -15,7 +15,7 @@ class CompressedBinaryFormat(
 ) :
   BinaryFormat {
   companion object {
-    const val DEFAULT_MIN_COMPRESSED_SIZE = 256
+    const val DEFAULT_MIN_COMPRESSED_SIZE = 64
     const val FLAG_RAW: Byte = 0x00
     const val FLAG_DEFLATE: Byte = 0x01
   }

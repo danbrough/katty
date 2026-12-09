@@ -16,8 +16,11 @@ suspend fun ByteReadChannel.readLengthPrefixed(format: BinaryFormat): KattyMessa
   // Check if at least 4 bytes are available for the Int length prefix
   if (!awaitContent(4)) return null
   val length = readInt()
+
   val bytes = readByteArray(length)
-  return format.decodeFromByteArray<KattyMessage>(bytes)
+  return format.decodeFromByteArray<KattyMessage>(bytes).also {
+    println("read message: $it of size $length")
+  }
 }
 
 suspend fun ByteWriteChannel.writeLengthPrefixed(format: BinaryFormat, o: KattyMessage) {

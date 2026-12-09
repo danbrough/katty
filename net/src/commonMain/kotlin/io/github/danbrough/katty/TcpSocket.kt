@@ -39,7 +39,9 @@ open class TcpSocket(
       var connectCount = 0
       while (true) {
         runCatching {
-          val connectedSocket = aSocket(selectorManager).tcp().connect(host, port)
+          val connectedSocket = aSocket(selectorManager).tcp().connect(host, port) {
+            reuseAddress = true
+          }
           socket = connectedSocket
 
 
@@ -91,7 +93,9 @@ open class TcpSocket(
       while (true) {
         runCatching {
           log.trace { "TcpSocket::binding to $host:$port.." }
-          val connectedSocket = aSocket(selectorManager).tcp().bind(host, port)
+          val connectedSocket = aSocket(selectorManager).tcp().bind(host, port) {
+            reuseAddress = true
+          }
           socket = connectedSocket.accept()
           val readChannel = socket!!.openReadChannel()
           val writeChannel = socket!!.openWriteChannel(autoFlush = true)
@@ -123,8 +127,7 @@ open class TcpSocket(
     }
   }
 
-  suspend fun sendMessage(msg: KattyMessage) =
-    outgoing.send(msg)
+  suspend fun sendMessage(msg: KattyMessage) = outgoing.send(msg)
 
   override fun close() {
     log.info { "TcpSocket::close()" }
