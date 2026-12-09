@@ -29,7 +29,7 @@ plugins {
   id("de.fayard.refreshVersions") version "0.60.6"
 }
 
-include(":core", ":shell", ":server", ":client", "codec", ":demo")
+include(":core", ":shell", ":net", "codec", ":demo")
 //work on it later .. include(":clikt")
 
 
