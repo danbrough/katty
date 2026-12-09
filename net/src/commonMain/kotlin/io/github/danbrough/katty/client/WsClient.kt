@@ -1,7 +1,6 @@
 package io.github.danbrough.katty.client
 
 import io.github.danbrough.katty.messages.KattyMessage
-import io.github.danbrough.katty.messages.MessageCodec
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.WebSockets
@@ -19,10 +18,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.BinaryFormat
+import kotlinx.serialization.encodeToByteArray
 import kotlin.coroutines.CoroutineContext
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.random.Random
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -42,7 +44,7 @@ val httpClient: HttpClient by lazy {
 class WsClient(
   val scope: CoroutineScope,
   val url: String,
-  val codec: MessageCodec,
+  val binaryFormat: BinaryFormat,
   override val key: CoroutineContext.Key<*> = WsClient,
   val requestBuilder: HttpRequestBuilder.() -> Unit = {},
   val sessionHandler: suspend DefaultClientWebSocketSession.(WsClient) -> Unit
@@ -109,13 +111,13 @@ class WsClient(
   private val maxDelayMs: Long = 30_000L
   private val maxRetries: Int = 10
 
-  private fun calculateBackoffDelay(currentAttempt: Int): Long {
+  private fun calculateBackoffDelay(currentAttempt: Int): Duration {
     val exponentialDelay = min(
       maxDelayMs.toDouble(), baseDelayMs * 2.0.pow(currentAttempt)
     ).toLong()
 
     // Full Jitter: random value between 0 and exponentialDelay
-    return Random.nextLong(0, exponentialDelay + 1)
+    return Random.nextLong(0, exponentialDelay + 1).milliseconds
   }
 
   // 4. The underlying Queue Worker
@@ -127,14 +129,15 @@ class WsClient(
         var clientSession = session
         var delayCount = 1
         while (clientSession == null) {
-          delay(kotlin.math.ln(delayCount.toFloat()).toInt().milliseconds)
-          delayCount++
-
-
+          delay(calculateBackoffDelay(delayCount++))
           clientSession = session
         }
 
-        clientSession.send(Frame.Binary(fin = true, codec.encode(pending.message)))
+        clientSession.send(
+          Frame.Binary(
+            fin = true, binaryFormat.encodeToByteArray(pending.message)
+          )
+        )
 
 
         //session!!.send(Frame.Binary(true, pending.message.asBinary(cbor)))

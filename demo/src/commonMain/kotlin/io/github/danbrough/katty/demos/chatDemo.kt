@@ -3,10 +3,10 @@ package io.github.danbrough.katty.demos
 import io.github.danbrough.katty.BasicCommand
 import io.github.danbrough.katty.KattyCommandContext
 import io.github.danbrough.katty.KattyUtils
+import io.github.danbrough.katty.TcpSocket
 import io.github.danbrough.katty.cbor
-import io.github.danbrough.katty.client.TcpClient
-import io.github.danbrough.katty.codec.BinaryMessageCodec
 import io.github.danbrough.katty.logDemo
+import io.github.danbrough.katty.messages.ResultMessage
 import io.github.danbrough.katty.protocol.KattyConnection
 import io.github.danbrough.katty.server.TcpServer
 import io.github.danbrough.katty.shellContext
@@ -27,11 +27,13 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.BinaryFormat
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.time.Clock
 
 private val log = logDemo
+
 
 val ChatDemoCommand = "chat" to object : BasicCommand(
   "chat ((server|client) start address port) | message [text])"
@@ -39,15 +41,14 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
 
   override suspend fun initialize() {
     shellContextRegisterProvider(KattyConnection) {
-      ChatClient(shellContext().scope, BinaryMessageCodec(cbor))
+      ChatClient(shellContext().scope, cbor)
     }
   }
 
   override suspend fun invoke(context: KattyCommandContext<List<String>>) {
     context.run {
       val action = input.getOrNull(1) ?: error("no action specified")
-      val client =
-        shellContext(KattyConnection)
+      val client = shellContext(KattyConnection)
 
       info("chat: action:$action client:$client")
       when (action) {
@@ -58,13 +59,22 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
           client.connect(host, port)
         }
 
+        "bind" -> {
+          client as ChatClient
+          val host = input.getOrNull(2) ?: error("No host provided")
+          val port = input.getOrNull(3)?.toInt() ?: error("No port provided")
+          client.bind(host, port)
+        }
+
         "send" -> {
           val message = input.getOrNull(2) ?: "Hello from here at ${
             Clock.System.now().toLocalDateTime(
               TimeZone.currentSystemDefault()
             )
           }"
-          warn("need to send message [$message]")
+          info("sending message [$message]")
+          client as ChatClient
+          client.sendMessage(ResultMessage(true, message))
         }
       }
     }
@@ -72,9 +82,8 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
 }
 
 class ChatClient(
-  scope: CoroutineScope,
-  codec: BinaryMessageCodec
-) : TcpClient(scope, codec) {
+  scope: CoroutineScope, binaryFormat: BinaryFormat
+) : TcpSocket(scope, binaryFormat) {
 
   override fun close() {
     log.warn { "ChatClient::close()" }
@@ -83,9 +92,8 @@ class ChatClient(
 
 
 class ChatServer(
-  scope: CoroutineScope,
-  codec: BinaryMessageCodec,
-) : TcpServer(scope, codec) {
+  scope: CoroutineScope, binaryFormat: BinaryFormat
+) : TcpServer(scope, binaryFormat) {
 
 }
 

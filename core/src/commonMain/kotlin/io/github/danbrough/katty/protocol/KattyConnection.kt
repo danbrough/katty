@@ -15,6 +15,8 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 private val log = logKatty
 
@@ -38,13 +40,13 @@ abstract class KattyConnection(
   protected val maxDelayMs: Long = 30_000L
   protected val maxRetries: Int = 10
 
-  protected fun calculateBackoffDelay(currentAttempt: Int): Long {
+  protected fun calculateBackoffDelay(currentAttempt: Int): Duration {
     val exponentialDelay = min(
       maxDelayMs.toDouble(), baseDelayMs * 2.0.pow(currentAttempt)
     ).toLong()
 
     // Full Jitter: random value between 0 and exponentialDelay
-    return Random.nextLong(0, exponentialDelay + 1)
+    return Random.nextLong(0, exponentialDelay + 1).milliseconds
   }
 
 

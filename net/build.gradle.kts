@@ -13,13 +13,13 @@ kotlin {
       dependencies {
         implementation(libs.klog)
         api(projects.core)
-        api(projects.codec)
 
         implementation(libs.kotlinx.io.core)
         implementation(libs.ktor.network)
         implementation(libs.ktor.io)
         implementation(libs.ktor.serialization.kotlinx.json)
         implementation(libs.ktor.serialization.kotlinx.cbor)
+        implementation(libs.korlibs.compression)
 
         api(libs.ktor.client.websockets)
         implementation(libs.ktor.client.content.negotiation)
