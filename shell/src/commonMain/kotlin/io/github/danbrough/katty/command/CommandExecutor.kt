@@ -1,13 +1,11 @@
 package io.github.danbrough.katty.command
 
 import io.github.danbrough.katty.AbstractKattyShell
-import io.github.danbrough.katty.KattyShellKey
 import io.github.danbrough.katty.ShellContext
 import io.github.danbrough.katty.SingleRun
 import io.github.danbrough.katty.logKattyShell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlin.coroutines.EmptyCoroutineContext
@@ -29,8 +27,6 @@ open class CommandExecutor() : ShellContext() {
 
     val ctx = if (singleRun) SingleRun else EmptyCoroutineContext
     val job = scope.launch(shell + ctx) {
-
-      log.error { "SHELL: ${currentCoroutineContext()[KattyShellKey]}" }
       try {
         command()
       } catch (e: CancellationException) {

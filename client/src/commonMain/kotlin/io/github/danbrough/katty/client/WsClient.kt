@@ -98,7 +98,7 @@ class WsClient(
           }
         } finally {
           session = null
-          log.warn { "WsClient:: WebSocket Disconnected" }
+          log.warn { "WsClient:: webSocket disconnected" }
         }
       }
     }

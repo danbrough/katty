@@ -49,6 +49,7 @@ suspend fun demoMain(args: Array<String>, vararg extraCommands: Pair<String, Bas
 
   }
 
+
   commandHandler.registerCommands(*extraCommands)
 
   commandHandler.registerCommands(

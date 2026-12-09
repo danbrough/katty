@@ -27,11 +27,11 @@ import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readBytes
 import kotlinx.serialization.cbor.Cbor
-import org.danbrough.klog.logger
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
 
-private val log = logger("KATTY_SERVER")
+private val log = logServer
+
 
 typealias KattyServerProtocol = suspend WebSocketServerSession.(server: KattyServer, message: KattyMessage, isFirst: Boolean) -> Unit
 

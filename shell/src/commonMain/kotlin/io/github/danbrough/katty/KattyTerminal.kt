@@ -24,7 +24,6 @@ private val log = logKattyShell
 
 open class KattyTerminal(
   val commandHandler: CommandHandler,
-  val commandRegistry: MutableMap<String, KattyCommand<*, *>> = mutableMapOf(),
   val interactive: Boolean = true,
   val history: History = DefaultHistory(),
   val terminal: Terminal = Terminal(interactive = interactive),
@@ -78,15 +77,7 @@ open class KattyTerminal(
       currentLine.clear()
       println()
       runCatching {
-        commandRegistry[args[0]]?.also { cmd ->
-          @Suppress("UNCHECKED_CAST")
-          cmd as BasicCommand
-          val ctx = cmd.createContext(this, args)
-          withContext(ctx) {
-            cmd.invoke(ctx)
-          }
-
-        } ?: commandHandler.runCommand(this@KattyTerminal, args)
+        commandHandler.runCommand(this@KattyTerminal, args)
       }.exceptionOrNull().also {
         if (it == null) {
           if (singleCommandRun) return@execute
@@ -313,11 +304,6 @@ open class KattyTerminal(
 
     withContext(shellContext) {
       (commandHandler as? BasicCommandHandler)?.initialize()
-
-      commandRegistry.values.forEach {
-        it.initialize()
-      }
-
       if (args.isNotEmpty()) {
         log.trace { "running command: $args" }
         withContext(SingleRun) {
