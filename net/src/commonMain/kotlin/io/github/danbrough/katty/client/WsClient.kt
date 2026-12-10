@@ -1,5 +1,8 @@
 package io.github.danbrough.katty.client
 
+import io.github.danbrough.katty.clientEngineConfig
+import io.github.danbrough.katty.ktorClientFactory
+import io.github.danbrough.katty.logNet
 import io.github.danbrough.katty.messages.KattyMessage
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
@@ -29,7 +32,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 
-private val log = logClient
+private val log = logNet
 
 val httpClient: HttpClient by lazy {
   HttpClient(ktorClientFactory()) {

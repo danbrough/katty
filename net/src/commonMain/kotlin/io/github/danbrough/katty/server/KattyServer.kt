@@ -39,6 +39,18 @@ open class KattyServer(
   val binaryFormat: BinaryFormat, override val key: CoroutineContext.Key<*> = KattyServer
 ) : CoroutineContext.Element, AutoCloseable {
 
+  companion object : CoroutineContext.Key<KattyServer> {
+    const val DEFAULT_WEBSOCKET_PATH = "/ws"
+    const val DEFAULT_WEBSERVER_PORT = 8080
+
+    operator fun invoke(
+      binaryFormat: BinaryFormat,
+      key: CoroutineContext.Key<*> = KattyServer,
+      config: KattyServer.() -> Unit
+    ): KattyServer = KattyServer(binaryFormat, key).apply(config)
+  }
+
+
   var port: Int = DEFAULT_WEBSERVER_PORT
   var bindAddress: String = "127.0.0.1"
 
@@ -55,16 +67,6 @@ open class KattyServer(
   }
   private lateinit var engine: EmbeddedServer<*, *>
 
-  companion object : CoroutineContext.Key<KattyServer> {
-    const val DEFAULT_WEBSOCKET_PATH = "/ws"
-    const val DEFAULT_WEBSERVER_PORT = 8080
-
-    operator fun invoke(
-      binaryFormat: BinaryFormat,
-      key: CoroutineContext.Key<*> = KattyServer,
-      config: KattyServer.() -> Unit
-    ): KattyServer = KattyServer(binaryFormat, key).apply(config)
-  }
 
   open fun kattyModule(block: suspend Application.() -> Unit) {
     kattyModule = block
