@@ -1,8 +1,6 @@
 package io.github.danbrough.katty
 
-import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.protocol.BackoffDelay
-import io.github.danbrough.katty.protocol.KattyConnection
 import io.github.danbrough.katty.protocol.KattyProtocol
 import io.ktor.network.selector.SelectorManager
 import io.ktor.network.sockets.Socket
@@ -14,8 +12,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.launch
@@ -42,12 +38,11 @@ open class TcpSocket(
   private var socket: Socket? = null
 
   fun connect(
-    host: String,
-    port: Int,
-    protocol: suspend KattyProtocol.() -> Unit
+    host: String, port: Int, runProtocol: suspend KattyProtocol.() -> Unit
   ): KattyProtocol {
     log.info { "start(): $host:$port" }
     job?.cancel("reconnecting to $host:$port ..")
+    val protocol = KattyProtocol(run = runProtocol)
 
     job = scope.launch(ioDispatcher) {
       var connectCount = 0
@@ -56,35 +51,25 @@ open class TcpSocket(
           val connectedSocket = aSocket(selectorManager).tcp().connect(host, port, connectOptions)
           socket = connectedSocket
 
-
           val readChannel = connectedSocket.openReadChannel()
           val writeChannel = connectedSocket.openWriteChannel(autoFlush = true)
-
-          KattyProtocol(incoming, outgoing, protocol)
-
-          val incoming: Channel<KattyMessage> = Channel(
-            capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
-          )
-          val outgoing: Channel<KattyMessage> = Channel(
-            capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
-          )
 
           launch {
             while (!readChannel.isClosedForRead) {
               val msg = readChannel.readLengthPrefixed(binFormat) ?: break
               log.trace { "readChannel::$msg" }
-              incoming.send(msg)
+              protocol.incoming.send(msg)
             }
           }
 
           launch {
-            outgoing.consumeAsFlow().collect { msg ->
+            protocol.outgoing.consumeAsFlow().collect { msg ->
               log.trace { "writeChannel::sending $msg" }
               writeChannel.writeLengthPrefixed(binFormat, msg)
             }
           }
 
-
+          protocol.run()
         }.exceptionOrNull().also { err ->
           if (err != null) {
             log.info { "connect to $host:$port failed: ${err.message}" }
@@ -102,11 +87,10 @@ open class TcpSocket(
     }
 
     log.trace { "TcpSocket::connect finished" }
+    return protocol
   }
 
-  var currentConnection: KattyConnection? = null
-
-  fun bind(host: String, port: Int) {
+  fun bind(host: String, port: Int, protocolProvider: suspend () -> KattyProtocol) {
     log.info { "start(): $host:$port" }
     job?.cancel("reconnecting to $host:$port ..")
     socket?.close()
@@ -120,9 +104,7 @@ open class TcpSocket(
           socket = boundSocket
           val readChannel = boundSocket.openReadChannel()
           val writeChannel = boundSocket.openWriteChannel(autoFlush = true)
-          val connection = connectionProvider()
-          currentConnection = connection
-
+          val connection = protocolProvider()
           launch {
             while (!readChannel.isClosedForRead) {
               val msg = readChannel.readLengthPrefixed(binFormat) ?: break
@@ -138,6 +120,8 @@ open class TcpSocket(
             }
           }
 
+          connection.run()
+
         }.exceptionOrNull().also { err ->
           if (err != null) {
             log.info { "bind to $host:$port failed: ${err.message}" }
@@ -150,8 +134,6 @@ open class TcpSocket(
       }
     }
   }
-
-  suspend fun sendMessage(msg: KattyMessage) = currentConnection!!.outgoing.send(msg)
 
   override fun close() {
     log.info { "TcpSocket::close()" }

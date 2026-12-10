@@ -2,11 +2,14 @@ package io.github.danbrough.katty.demos
 
 import io.github.danbrough.katty.BasicCommand
 import io.github.danbrough.katty.KattyCommandContext
+import io.github.danbrough.katty.KattyUtils
 import io.github.danbrough.katty.TcpSocket
 import io.github.danbrough.katty.cbor
 import io.github.danbrough.katty.logDemo
 import io.github.danbrough.katty.messages.ResultMessage
+import io.github.danbrough.katty.protocol.KattyProtocol
 import io.github.danbrough.katty.shellContext
+import io.github.danbrough.katty.shellContextAdd
 import io.github.danbrough.katty.shellContextRegisterProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.datetime.TimeZone
@@ -43,13 +46,20 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
               info("received msg: $msg")
             }
           }
-
+          shellContextAdd(protocol)
         }
 
         "bind" -> {
           val host = input.getOrNull(2) ?: error("No host provided")
           val port = input.getOrNull(3)?.toInt() ?: error("No port provided")
-          client.bind(host, port)
+          client.bind(host, port) {
+            KattyProtocol {
+              log.trace { "starting protocol run method .." }
+              for (msg in incoming) {
+                info("RECEIVED: $msg on thread: ${KattyUtils.threadName()}")
+              }
+            }
+          }
         }
 
         "send" -> {
@@ -58,8 +68,9 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
               TimeZone.currentSystemDefault()
             )
           }"
-          info("sending message [$message]")
-          client.sendMessage(ResultMessage(true, message))
+          val protocol = shellContext(KattyProtocol)
+          info("sending message [$message] via protocol: $protocol")
+          protocol.outgoing.send(ResultMessage(true, message))
         }
       }
     }
