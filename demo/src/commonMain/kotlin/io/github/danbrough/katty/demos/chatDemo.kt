@@ -38,7 +38,12 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
         "connect" -> {
           val host = input.getOrNull(2) ?: error("No host provided")
           val port = input.getOrNull(3)?.toInt() ?: error("No port provided")
-          client.connect(host, port)
+          val protocol = client.connect(host, port) {
+            for (msg in incoming) {
+              info("received msg: $msg")
+            }
+          }
+
         }
 
         "bind" -> {
