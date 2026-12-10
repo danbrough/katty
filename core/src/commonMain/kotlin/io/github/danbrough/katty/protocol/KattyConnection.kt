@@ -1,16 +1,11 @@
 package io.github.danbrough.katty.protocol
 
-import io.github.danbrough.katty.KattyUtils
 import io.github.danbrough.katty.logKatty
 import io.github.danbrough.katty.messages.KattyMessage
-import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.consumeAsFlow
-import kotlinx.coroutines.launch
 import kotlin.coroutines.CoroutineContext
 import kotlin.math.min
 import kotlin.math.pow
@@ -26,7 +21,7 @@ abstract class KattyConnection(
 
   companion object : CoroutineContext.Key<KattyConnection>
 
-  private val dispatcher = Dispatchers.Default.limitedParallelism(1, "KattyConnection")
+  protected val dispatcher = Dispatchers.Default.limitedParallelism(1, "KattyConnection")
 
   protected val outgoing = Channel<KattyMessage>(
     capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
@@ -40,7 +35,10 @@ abstract class KattyConnection(
   protected val maxDelayMs: Long = 30_000L
   protected val maxRetries: Int = 10
 
-  protected fun calculateBackoffDelay(currentAttempt: Int): Duration {
+  protected fun calculateBackoffDelay(
+    currentAttempt: Int, maxAttempts: Int = maxRetries
+  ): Duration {
+    if (maxAttempts != 0 && currentAttempt > maxAttempts) error("failed after $currentAttempt attempts")
     val exponentialDelay = min(
       maxDelayMs.toDouble(), baseDelayMs * 2.0.pow(currentAttempt)
     ).toLong()
@@ -49,21 +47,4 @@ abstract class KattyConnection(
     return Random.nextLong(0, exponentialDelay + 1).milliseconds
   }
 
-
-  private fun start() {
-    scope.launch(dispatcher) {
-      log.trace { "KattyConnection[${KattyUtils.threadName()}]::start() coroutine:${currentCoroutineContext()[CoroutineName]}" }
-      incoming.consumeAsFlow().collect { msg ->
-        log.trace { "received $msg on receiveChannel: coroutine:${currentCoroutineContext()[CoroutineName]}" }
-      }
-      log.warn { "START GOT HERE1" }
-    }.invokeOnCompletion {
-      log.error { "receive Channel flow done" }
-    }
-    log.warn { "START GOT HERE2" }
-  }
-
-  init {
-    //start()
-  }
 }

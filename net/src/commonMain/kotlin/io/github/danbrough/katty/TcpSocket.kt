@@ -7,7 +7,6 @@ import io.ktor.network.sockets.Socket
 import io.ktor.network.sockets.aSocket
 import io.ktor.network.sockets.openReadChannel
 import io.ktor.network.sockets.openWriteChannel
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -22,10 +21,10 @@ private val log = logger("KATTY_SOCKET")
 
 open class TcpSocket(
   scope: CoroutineScope,
-  val binFormat: BinaryFormat,
-  val dispatcher: CoroutineDispatcher = KattyUtils.ioDispatcher
+  val binFormat: BinaryFormat
 ) : KattyConnection(scope) {
 
+  
   private val selectorManager = SelectorManager(KattyUtils.ioDispatcher)
 
   private var job: Job? = null
@@ -63,15 +62,13 @@ open class TcpSocket(
             }
           }
 
-          log.error { "LAUNCHED READ LOOP! " }
-
         }.exceptionOrNull().also { err ->
           if (err != null) {
             log.info { "connect to $host:$port failed: ${err.message}" }
             delay(calculateBackoffDelay(connectCount++))
             continue
           }
-          log.trace { "TcpSocket::connected" }
+          log.trace { "TcpSocket::connect complete" }
           break
         }
       }
@@ -81,7 +78,7 @@ open class TcpSocket(
       }
     }
 
-    log.warn { "TcpSocket::connect finished" }
+    log.trace { "TcpSocket::connect finished" }
   }
 
 
@@ -96,9 +93,11 @@ open class TcpSocket(
           val connectedSocket = aSocket(selectorManager).tcp().bind(host, port) {
             reuseAddress = true
           }
-          socket = connectedSocket.accept()
-          val readChannel = socket!!.openReadChannel()
-          val writeChannel = socket!!.openWriteChannel(autoFlush = true)
+          val boundSocket = connectedSocket.accept()
+          socket = boundSocket
+
+          val readChannel = boundSocket.openReadChannel()
+          val writeChannel = boundSocket.openWriteChannel(autoFlush = true)
           launch {
             while (!readChannel.isClosedForRead) {
               val msg = readChannel.readLengthPrefixed(binFormat) ?: break
@@ -116,11 +115,11 @@ open class TcpSocket(
 
         }.exceptionOrNull().also { err ->
           if (err != null) {
-            log.info { "connect to $host:$port failed: ${err.message}" }
+            log.info { "bind to $host:$port failed: ${err.message}" }
             delay(calculateBackoffDelay(connectCount++))
             continue
           }
-          log.trace { "TcpSocket::connected" }
+          log.trace { "TcpSocket::bind complete" }
           break
         }
       }
