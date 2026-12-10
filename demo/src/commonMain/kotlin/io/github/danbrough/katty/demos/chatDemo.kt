@@ -6,13 +6,13 @@ import io.github.danbrough.katty.TcpSocket
 import io.github.danbrough.katty.cbor
 import io.github.danbrough.katty.logDemo
 import io.github.danbrough.katty.messages.ResultMessage
-import io.github.danbrough.katty.protocol.KattyConnection
 import io.github.danbrough.katty.shellContext
 import io.github.danbrough.katty.shellContextRegisterProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.BinaryFormat
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
 
 private val log = logDemo
@@ -23,7 +23,7 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
 ) {
 
   override suspend fun initialize() {
-    shellContextRegisterProvider(KattyConnection) {
+    shellContextRegisterProvider(ChatClient) {
       ChatClient(shellContext().scope, cbor)
     }
   }
@@ -31,19 +31,17 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
   override suspend fun invoke(context: KattyCommandContext<List<String>>) {
     context.run {
       val action = input.getOrNull(1) ?: error("no action specified")
-      val client = shellContext(KattyConnection)
+      val client = shellContext(ChatClient)
 
       info("chat: action:$action client:$client")
       when (action) {
         "connect" -> {
-          client as ChatClient
           val host = input.getOrNull(2) ?: error("No host provided")
           val port = input.getOrNull(3)?.toInt() ?: error("No port provided")
           client.connect(host, port)
         }
 
         "bind" -> {
-          client as ChatClient
           val host = input.getOrNull(2) ?: error("No host provided")
           val port = input.getOrNull(3)?.toInt() ?: error("No port provided")
           client.bind(host, port)
@@ -56,7 +54,6 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
             )
           }"
           info("sending message [$message]")
-          client as ChatClient
           client.sendMessage(ResultMessage(true, message))
         }
       }
@@ -66,7 +63,10 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
 
 class ChatClient(
   scope: CoroutineScope, binaryFormat: BinaryFormat
-) : TcpSocket(scope, binaryFormat) {
+) : TcpSocket(scope, binaryFormat), CoroutineContext.Element {
+  companion object : CoroutineContext.Key<ChatClient>
+
+  override val key: CoroutineContext.Key<*> = ChatClient
 
   override fun close() {
     log.warn { "ChatClient::close()" }
