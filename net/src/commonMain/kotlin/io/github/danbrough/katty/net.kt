@@ -17,25 +17,34 @@ import org.danbrough.klog.logger
 
 internal val logNet = logger("KATTY_NET")
 
-suspend fun ByteReadChannel.readLengthPrefixed(format: BinaryFormat): KattyMessage? {
+suspend inline fun <reified T> ByteReadChannel.readLengthPrefixed(format: BinaryFormat): T? {
   // Check if at least 4 bytes are available for the Int length prefix
   if (!awaitContent(4)) return null
   val length = readInt()
-
   val bytes = readByteArray(length)
-  return format.decodeFromByteArray<KattyMessage>(bytes).also {
-    println("read message: $it of size $length")
-  }
+  return format.decodeFromByteArray<T>(bytes)
 }
 
-suspend fun ByteWriteChannel.writeLengthPrefixed(format: BinaryFormat, o: KattyMessage) {
-  val bytes = format.encodeToByteArray(o)
+suspend fun ByteReadChannel.readKattyMessage(format: BinaryFormat) =
+  readLengthPrefixed<KattyMessage>(format)
+
+suspend inline fun <reified T> ByteWriteChannel.writeLengthPrefixed(format: BinaryFormat, o: T) {
+  val bytes = format.encodeToByteArray<T>(o)
   writeInt(bytes.size)
   writeByteArray(bytes)
 }
 
+suspend fun ByteWriteChannel.writeKattyMessage(format: BinaryFormat, o: KattyMessage) =
+  writeLengthPrefixed(format, o)
 
+
+/**
+ * Default [HttpClientEngineFactory]
+ */
 expect fun ktorClientFactory(): HttpClientEngineFactory<*>
 
+/**
+ * Default [HttpClientEngineFactory]
+ */
 expect fun HttpClientConfig<HttpClientEngineConfig>.clientEngineConfig()
 
