@@ -12,8 +12,7 @@ import kotlinx.serialization.modules.SerializersModule
 
 class CompressedBinaryFormat(
   val format: BinaryFormat, val defaultMinCompressBytes: Int = DEFAULT_MIN_COMPRESSED_SIZE
-) :
-  BinaryFormat {
+) : BinaryFormat {
   companion object {
     const val DEFAULT_MIN_COMPRESSED_SIZE = 64
     const val FLAG_RAW: Byte = 0x00
@@ -74,8 +73,7 @@ class CompressedBinaryFormat(
 
   override fun <T> decodeFromByteArray(
     deserializer: DeserializationStrategy<T>, bytes: ByteArray
-  ): T =
-    format.decodeFromByteArray<T>(deserializer, decompress(bytes))
+  ): T = format.decodeFromByteArray<T>(deserializer, decompress(bytes))
 
 
   override val serializersModule: SerializersModule = format.serializersModule

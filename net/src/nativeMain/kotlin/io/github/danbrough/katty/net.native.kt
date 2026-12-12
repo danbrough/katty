@@ -1,4 +1,4 @@
-package io.github.danbrough.katty.client
+package io.github.danbrough.katty
 
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngineConfig
@@ -10,7 +10,7 @@ actual fun ktorClientFactory(): HttpClientEngineFactory<*> = Curl
 actual fun HttpClientConfig<HttpClientEngineConfig>.clientEngineConfig() {
   engine {
     if (this is CurlClientEngineConfig) {
-      logClient.debug { "setting ca info for CurlClientEngineConfig" }
+      //log.debug { "setting ca info for CurlClientEngineConfig" }
       caInfo = "/etc/ssl/certs/ca-certificates.crt"
     }
   }

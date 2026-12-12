@@ -2,18 +2,20 @@ package io.github.danbrough.katty.demos
 
 import io.github.danbrough.katty.BasicCommand
 import io.github.danbrough.katty.KattyCommandContext
-import io.github.danbrough.katty.TcpSocket
+import io.github.danbrough.katty.KattyProtocol
+import io.github.danbrough.katty.KattySocket
+import io.github.danbrough.katty.bind
 import io.github.danbrough.katty.cbor
+import io.github.danbrough.katty.connectTCP
 import io.github.danbrough.katty.logDemo
 import io.github.danbrough.katty.messages.ResultMessage
-import io.github.danbrough.katty.protocol.KattyConnection
 import io.github.danbrough.katty.shellContext
 import io.github.danbrough.katty.shellContextRegisterProvider
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import kotlinx.serialization.BinaryFormat
 import kotlin.time.Clock
+import kotlin.uuid.Uuid
 
 private val log = logDemo
 
@@ -23,30 +25,41 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
 ) {
 
   override suspend fun initialize() {
-    shellContextRegisterProvider(KattyConnection) {
-      ChatClient(shellContext().scope, cbor)
+    shellContextRegisterProvider(KattySocket) {
+      KattySocket(shellContext().scope)
     }
   }
 
   override suspend fun invoke(context: KattyCommandContext<List<String>>) {
     context.run {
       val action = input.getOrNull(1) ?: error("no action specified")
-      val client = shellContext(KattyConnection)
+      val socket = shellContext(KattySocket)
 
-      info("chat: action:$action client:$client")
+      info("chat: action:$action socket:$socket")
       when (action) {
         "connect" -> {
-          client as ChatClient
           val host = input.getOrNull(2) ?: error("No host provided")
           val port = input.getOrNull(3)?.toInt() ?: error("No port provided")
-          client.connect(host, port)
+          val protocol = KattyProtocol(Uuid.generateV4().toString(), cbor)
+          socket.connectTCP(protocol, host, port)
         }
 
         "bind" -> {
-          client as ChatClient
           val host = input.getOrNull(2) ?: error("No host provided")
           val port = input.getOrNull(3)?.toInt() ?: error("No port provided")
-          client.bind(host, port)
+          socket.bind(host, port) {
+            KattyProtocol(Uuid.generateV4().toString(), cbor) {
+              log.error { "BIND RUN" }
+              for (msg in incoming) {
+                withContext(KattySocket.SINGLE_DISPATCHER) {
+                  for (protocol in socket.protocols) {
+                    if (protocol != this@KattyProtocol)
+                      protocol.outgoing.send(msg)
+                  }
+                }
+              }
+            }
+          }
         }
 
         "send" -> {
@@ -55,21 +68,14 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
               TimeZone.currentSystemDefault()
             )
           }"
-          info("sending message [$message]")
-          client as ChatClient
-          client.sendMessage(ResultMessage(true, message))
+
+          withContext(KattySocket.SINGLE_DISPATCHER) {
+            socket.protocols.first().outgoing.send(ResultMessage(true, message))
+          }
         }
       }
     }
   }
 }
 
-class ChatClient(
-  scope: CoroutineScope, binaryFormat: BinaryFormat
-) : TcpSocket(scope, binaryFormat) {
-
-  override fun close() {
-    log.warn { "ChatClient::close()" }
-  }
-}
 
