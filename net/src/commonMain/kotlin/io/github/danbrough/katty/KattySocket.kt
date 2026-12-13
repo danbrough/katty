@@ -63,7 +63,7 @@ class KattySocket(
 }
 
 
-fun KattySocket.bind(
+suspend fun KattySocket.bind(
   host: String,
   port: Int,
   bindOptions: SocketOptions.AcceptorOptions.() -> Unit = { reuseAddress = true },
@@ -107,22 +107,19 @@ fun KattySocket.bind(
             protocol.run()
           }
         }
-      }.exceptionOrNull().also { err ->
-        if (err != null) {
-          log.info { "bind to $host:$port failed: ${err.message}" }
-          backoffDelay.delay()
-          continue
-        }
-        log.trace { "KattySocket::bind complete" }
-        break
+      }.exceptionOrNull()?.also { err ->
+        log.info { "bind to $host:$port failed: ${err.message}" }
+        backoffDelay.delay()
+        continue
       }
     }
   }.also {
     it.invokeOnCompletion { err ->
       //if (err != null) log.error { "connect error: ${err.message}" }
       log.error { "bind error: ${err?.message}" }
-      close()
+      //close()
     }
+    it.join()
   }
 }
 
@@ -183,5 +180,6 @@ fun KattySocket.connectTCP(
       log.error { "connect error: ${err?.message}" }
       close()
     }
+    
   }
 }
