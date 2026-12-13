@@ -1,6 +1,5 @@
 package io.github.danbrough.katty
 
-import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.protocol.BackoffDelay
 import io.ktor.network.selector.SelectorManager
 import io.ktor.network.sockets.Socket
@@ -13,30 +12,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.BinaryFormat
 import kotlin.coroutines.CoroutineContext
 
-private val log = logNet
+val log = logNet
 
 
-class KattyProtocol(
-  val name: String, val binaryFormat: BinaryFormat, val incoming: Channel<KattyMessage> = Channel(
-    capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
-  ), val outgoing: Channel<KattyMessage> = Channel(
-    capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
-  ), private val runMethod: suspend KattyProtocol.() -> Unit = {}
-) {
-  suspend fun run() = runMethod()
-}
-
-class KattySocket(
+class KattySocket<T>(
   val scope: CoroutineScope,
   val dispatcher: CoroutineDispatcher = KattyUtils.ioDispatcher,
   override val key: CoroutineContext.Key<*> = KattySocket,
@@ -45,9 +31,9 @@ class KattySocket(
   var job: Job? = null
   var socket: Socket? = null
   val selectorManager = SelectorManager(dispatcher)
-  val protocols = mutableListOf<KattyProtocol>()
+  val protocols = mutableListOf<KattyProtocol<T>>()
 
-  companion object : CoroutineContext.Key<KattySocket> {
+  companion object : CoroutineContext.Key<KattySocket<*>> {
     val SINGLE_DISPATCHER = Dispatchers.Default.limitedParallelism(1, "SINGLE_DISPATCHER")
   }
 
@@ -63,11 +49,11 @@ class KattySocket(
 }
 
 
-suspend fun KattySocket.bind(
+suspend inline fun <reified T> KattySocket<T>.bind(
   host: String,
   port: Int,
-  bindOptions: SocketOptions.AcceptorOptions.() -> Unit = { reuseAddress = true },
-  protocolProvider: suspend () -> KattyProtocol
+  noinline bindOptions: SocketOptions.AcceptorOptions.() -> Unit = { reuseAddress = true },
+  crossinline protocolProvider: suspend () -> KattyProtocol<T>
 ) {
   log.info { "KattySocket.bind(): $host:$port" }
   job?.cancel("rebinding to $host:$port ..")
@@ -90,7 +76,7 @@ suspend fun KattySocket.bind(
           }
           launch {
             while (!readChannel.isClosedForRead) {
-              val msg = readChannel.readKattyMessage(protocol.binaryFormat) ?: break
+              val msg = readChannel.readLengthPrefixed<T>(protocol.binaryFormat) ?: break
               log.trace { "readChannel::$msg sending to incoming ..." }
               protocol.incoming.send(msg)
             }
@@ -99,7 +85,7 @@ suspend fun KattySocket.bind(
           launch {
             protocol.outgoing.consumeAsFlow().collect { msg ->
               log.trace { "writeChannel::sending $msg" }
-              writeChannel.writeKattyMessage(protocol.binaryFormat, msg)
+              writeChannel.writeLengthPrefixed<T>(protocol.binaryFormat, msg)
             }
           }
 
@@ -123,9 +109,9 @@ suspend fun KattySocket.bind(
   }
 }
 
-fun KattySocket.connectTCP(
-  protocol: KattyProtocol, host: String, port: Int,
-  connectOptions: SocketOptions.TCPClientSocketOptions.() -> Unit = {
+inline fun <reified T> KattySocket<T>.connectTCP(
+  protocol: KattyProtocol<T>, host: String, port: Int,
+  noinline connectOptions: SocketOptions.TCPClientSocketOptions.() -> Unit = {
     reuseAddress = true
   },
 ) {
@@ -150,7 +136,7 @@ fun KattySocket.connectTCP(
 
         launch {
           while (!readChannel.isClosedForRead) {
-            val msg = readChannel.readKattyMessage(protocol.binaryFormat) ?: break
+            val msg = readChannel.readLengthPrefixed<T>(protocol.binaryFormat) ?: break
             log.trace { "readChannel::$msg" }
             protocol.incoming.send(msg)
           }
@@ -159,7 +145,7 @@ fun KattySocket.connectTCP(
         launch {
           protocol.outgoing.consumeAsFlow().collect { msg ->
             log.trace { "writeChannel::sending $msg" }
-            writeChannel.writeKattyMessage(protocol.binaryFormat, msg)
+            writeChannel.writeLengthPrefixed<T>(protocol.binaryFormat, msg)
           }
         }
 
@@ -180,6 +166,6 @@ fun KattySocket.connectTCP(
       log.error { "connect error: ${err?.message}" }
       close()
     }
-    
+
   }
 }
