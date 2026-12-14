@@ -12,12 +12,11 @@ import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.ResultMessage
 import io.github.danbrough.katty.shellContext
 import io.github.danbrough.katty.shellContextRegisterProvider
-import kotlinx.coroutines.withContext
+import io.github.danbrough.katty.withSingleDispatcher
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
-import kotlin.uuid.Uuid
 
 private val log = logDemo
 
@@ -29,7 +28,8 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
 
   override suspend fun initialize() {
     shellContextRegisterProvider(SocketKey) {
-      KattySocket(shellContext().scope)
+      KattySocket {
+      }
     }
   }
 
@@ -43,7 +43,7 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
         "connect" -> {
           val host = input.getOrNull(2) ?: error("No host provided")
           val port = input.getOrNull(3)?.toInt() ?: error("No port provided")
-          val protocol = KattyProtocol<KattyMessage>(Uuid.generateV4().toString(), cbor)
+          val protocol = KattyProtocol<KattyMessage>(cbor)
           socket.connectTCP(protocol, host, port)
         }
 
@@ -51,13 +51,11 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
           val host = input.getOrNull(2) ?: error("No host provided")
           val port = input.getOrNull(3)?.toInt() ?: error("No port provided")
           socket.bind<KattyMessage>(host, port) {
-            KattyProtocol(Uuid.generateV4().toString(), cbor) {
-              log.error { "BIND RUN" }
+            KattyProtocol(cbor) {
               for (msg in incoming) {
-                withContext(KattySocket.SINGLE_DISPATCHER) {
-                  for (protocol in socket.protocols) {
-                    if (protocol != this@KattyProtocol)
-                      protocol.outgoing.send(msg)
+                withSingleDispatcher {
+                  socket.protocols.filter { it != this@KattyProtocol }.forEach {
+                    it.outgoing.send(msg)
                   }
                 }
               }
@@ -72,7 +70,7 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
             )
           }"
 
-          withContext(KattySocket.SINGLE_DISPATCHER) {
+          socket.withSingleDispatcher {
             socket.protocols.first().outgoing.send(ResultMessage(true, message))
           }
         }

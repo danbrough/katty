@@ -54,7 +54,7 @@ open class KattyServer(
   var port: Int = DEFAULT_WEBSERVER_PORT
   var bindAddress: String = "127.0.0.1"
 
-  var path: String = DEFAULT_WEBSOCKET_PATH
+  var wsPath: String? = DEFAULT_WEBSOCKET_PATH
   var engineFactory: ApplicationEngineFactory<*, *> = CIO
   var engineConfiguration: ApplicationEngine.Configuration.() -> Unit = {}
 
@@ -115,11 +115,13 @@ open class KattyServer(
           useFirstProxy()
         }*/
 
-    install(WebSockets) {
-      pingPeriod = 15.seconds
-      timeout = 15.seconds
-      maxFrameSize = Long.MAX_VALUE
-      masking = false
+    if (wsPath != null) {
+      install(WebSockets) {
+        pingPeriod = 15.seconds
+        timeout = 15.seconds
+        maxFrameSize = Long.MAX_VALUE
+        masking = false
+      }
     }
 
     kattyModule()
@@ -134,23 +136,24 @@ open class KattyServer(
 
 fun Application.kattyDefaultModule(server: KattyServer) = routing {
 
-  webSocket(server.path) {
+  if (server.wsPath != null) {
+    webSocket(server.wsPath) {
+      var isFirst = true
+      for (frame in incoming) {
+        when (frame) {
+          is Frame.Binary -> {
+            val message = frame.readKattyMessage(server.binaryFormat)
+            server.protocol(this, server, message, isFirst)
+            isFirst = false
+          }
 
-    var isFirst = true
-    for (frame in incoming) {
-      when (frame) {
-        is Frame.Binary -> {
-          val message = frame.readKattyMessage(server.binaryFormat)
-          server.protocol(this, server, message, isFirst)
-          isFirst = false
-        }
+          is Frame.Text -> {
+            log.warn { "Unexpected Frame.Text: $frame" }
+          }
 
-        is Frame.Text -> {
-          log.warn { "Unexpected Frame.Text: $frame" }
-        }
-
-        else -> { //ping,pong,close ..
-          log.trace { "received: $frame" }
+          else -> { //ping,pong,close ..
+            log.trace { "received: $frame" }
+          }
         }
       }
     }

@@ -1,4 +1,5 @@
-package io.github.danbrough.katty
+package io.github.danbrough.katty.net
+
 
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngineConfig
@@ -9,4 +10,3 @@ import io.ktor.client.engine.cio.CIO
 actual fun ktorClientFactory(): HttpClientEngineFactory<*> = CIO
 actual fun HttpClientConfig<HttpClientEngineConfig>.clientEngineConfig() {
 }
-

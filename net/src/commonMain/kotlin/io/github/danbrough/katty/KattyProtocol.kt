@@ -5,7 +5,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.serialization.BinaryFormat
 
 class KattyProtocol<T>(
-  val name: String, val binaryFormat: BinaryFormat, val incoming: Channel<T> = Channel(
+  val binaryFormat: BinaryFormat, val incoming: Channel<T> = Channel(
     capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
   ), val outgoing: Channel<T> = Channel(
     capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND

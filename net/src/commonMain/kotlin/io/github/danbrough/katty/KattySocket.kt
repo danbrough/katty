@@ -34,7 +34,11 @@ class KattySocket<T>(
   val protocols = mutableListOf<KattyProtocol<T>>()
 
   companion object : CoroutineContext.Key<KattySocket<*>> {
-    val SINGLE_DISPATCHER = Dispatchers.Default.limitedParallelism(1, "SINGLE_DISPATCHER")
+    suspend operator fun <T> invoke(
+      scope: CoroutineScope? = null, block: suspend KattySocket<T>.() -> Unit = {}
+    ): KattySocket<T> = KattySocket<T>(scope ?: shellContextScope()).also {
+      it.block()
+    }
   }
 
   override fun close() {
@@ -47,6 +51,16 @@ class KattySocket<T>(
     selectorManager.close()
   }
 }
+
+private val SINGLE_DISPATCHER = Dispatchers.Default.limitedParallelism(1, "SINGLE_DISPATCHER")
+suspend fun <R> KattySocket<*>.withSingleDispatcher(block: suspend CoroutineScope.() -> R): R =
+  singleDispatcher(block)
+
+suspend fun <R> KattyProtocol<*>.withSingleDispatcher(block: suspend CoroutineScope.() -> R): R =
+  singleDispatcher(block)
+
+private suspend fun <R> singleDispatcher(block: suspend CoroutineScope.() -> R) =
+  withContext(SINGLE_DISPATCHER, block)
 
 
 suspend inline fun <reified T> KattySocket<T>.bind(
@@ -70,7 +84,7 @@ suspend inline fun <reified T> KattySocket<T>.bind(
           val readChannel = boundSocket.openReadChannel()
           val writeChannel = boundSocket.openWriteChannel(autoFlush = true)
           val protocol = protocolProvider()
-          withContext(KattySocket.SINGLE_DISPATCHER) {
+          withSingleDispatcher {
             protocols.add(protocol)
             log.trace { "SINGLE_DISPATCHER: ${currentCoroutineContext()} protocol count: ${protocols.size}" }
           }
@@ -129,7 +143,7 @@ inline fun <reified T> KattySocket<T>.connectTCP(
         val readChannel = connectedSocket.openReadChannel()
         val writeChannel = connectedSocket.openWriteChannel(autoFlush = true)
 
-        withContext(KattySocket.SINGLE_DISPATCHER) {
+        withSingleDispatcher {
           log.trace { "SINGLE_DISPATCHER: ${currentCoroutineContext()}" }
           protocols.add(protocol)
         }

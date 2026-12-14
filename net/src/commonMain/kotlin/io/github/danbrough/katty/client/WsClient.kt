@@ -1,12 +1,10 @@
 package io.github.danbrough.katty.client
 
-import io.github.danbrough.katty.clientEngineConfig
-import io.github.danbrough.katty.ktorClientFactory
 import io.github.danbrough.katty.logNet
 import io.github.danbrough.katty.messages.KattyMessage
+import io.github.danbrough.katty.net.defaultHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
-import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.websocket.Frame
@@ -34,20 +32,12 @@ import kotlin.time.Duration.Companion.seconds
 
 private val log = logNet
 
-val httpClient: HttpClient by lazy {
-  HttpClient(ktorClientFactory()) {
-    install(WebSockets) {
-      pingIntervalMillis = 15_000 // Send app-level ping frames every 15s
-    }
-
-    clientEngineConfig()
-  }
-}
 
 class WsClient(
   val scope: CoroutineScope,
   val url: String,
   val binaryFormat: BinaryFormat,
+  val httpClient: HttpClient = defaultHttpClient,
   override val key: CoroutineContext.Key<*> = WsClient,
   val requestBuilder: HttpRequestBuilder.() -> Unit = {},
   val sessionHandler: suspend DefaultClientWebSocketSession.(WsClient) -> Unit

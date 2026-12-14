@@ -66,6 +66,9 @@ suspend fun shellContextOrNull(): ShellContext? = currentCoroutineContext()[Shel
 suspend inline fun shellContext(): ShellContext =
   shellContextOrNull() ?: KattyError.errorMissingContext(ShellContext)
 
+suspend inline fun shellContextScope(): CoroutineScope =
+  shellContextOrNull()?.scope ?: KattyError.errorMissingContext(ShellContext)
+
 suspend inline fun <reified E : CoroutineContext.Element> shellContext(key: CoroutineContext.Key<E>): E =
   shellContext().getFromContext(key)
 

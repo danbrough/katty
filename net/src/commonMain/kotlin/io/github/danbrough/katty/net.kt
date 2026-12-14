@@ -1,9 +1,6 @@
 package io.github.danbrough.katty
 
 import io.github.danbrough.katty.messages.KattyMessage
-import io.ktor.client.HttpClientConfig
-import io.ktor.client.engine.HttpClientEngineConfig
-import io.ktor.client.engine.HttpClientEngineFactory
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.readByteArray
@@ -37,14 +34,4 @@ suspend inline fun <reified T> ByteWriteChannel.writeLengthPrefixed(format: Bina
 suspend fun ByteWriteChannel.writeKattyMessage(format: BinaryFormat, o: KattyMessage) =
   writeLengthPrefixed(format, o)
 
-
-/**
- * Default [HttpClientEngineFactory]
- */
-expect fun ktorClientFactory(): HttpClientEngineFactory<*>
-
-/**
- * Default [HttpClientEngineFactory]
- */
-expect fun HttpClientConfig<HttpClientEngineConfig>.clientEngineConfig()
 
