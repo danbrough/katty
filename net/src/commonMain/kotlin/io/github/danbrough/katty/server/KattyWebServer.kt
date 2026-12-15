@@ -1,9 +1,10 @@
 package io.github.danbrough.katty.server
 
+import io.github.danbrough.katty.KattyProtocol
 import io.github.danbrough.katty.isSingleRun
 import io.github.danbrough.katty.kattyCommandContextDefault
 import io.github.danbrough.katty.messages.KattyMessage
-import io.github.danbrough.katty.messages.ResultMessage
+import io.github.danbrough.katty.singleDispatcher
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.application.serverConfig
@@ -22,8 +23,15 @@ import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.pingPeriod
 import io.ktor.server.websocket.timeout
 import io.ktor.server.websocket.webSocket
+import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readBytes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.launch
 import kotlinx.serialization.BinaryFormat
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
@@ -33,21 +41,19 @@ import kotlin.time.Duration.Companion.seconds
 private val log = logServer
 
 
-typealias KattyServerProtocol = suspend WebSocketServerSession.(server: KattyServer, message: KattyMessage, isFirst: Boolean) -> Unit
-
-open class KattyServer(
-  val binaryFormat: BinaryFormat, override val key: CoroutineContext.Key<*> = KattyServer
+open class KattyWebServer(
+  val binaryFormat: BinaryFormat, override val key: CoroutineContext.Key<*> = KattyWebServer
 ) : CoroutineContext.Element, AutoCloseable {
 
-  companion object : CoroutineContext.Key<KattyServer> {
+  companion object : CoroutineContext.Key<KattyWebServer> {
     const val DEFAULT_WEBSOCKET_PATH = "/ws"
     const val DEFAULT_WEBSERVER_PORT = 8080
 
     operator fun invoke(
       binaryFormat: BinaryFormat,
-      key: CoroutineContext.Key<*> = KattyServer,
-      config: KattyServer.() -> Unit
-    ): KattyServer = KattyServer(binaryFormat, key).apply(config)
+      key: CoroutineContext.Key<*> = KattyWebServer,
+      config: KattyWebServer.() -> Unit
+    ): KattyWebServer = KattyWebServer(binaryFormat, key).apply(config)
   }
 
 
@@ -59,14 +65,16 @@ open class KattyServer(
   var engineConfiguration: ApplicationEngine.Configuration.() -> Unit = {}
 
   protected var kattyModule: suspend Application.() -> Unit =
-    { kattyDefaultModule(this@KattyServer) }
+    { kattyDefaultModule(this@KattyWebServer) }
 
-  var protocol: KattyServerProtocol = { server, message, isFirst ->
-    log.trace { "received message: $message isFirst: $isFirst .. sending success" }
-    sendKattyMessage(binaryFormat, ResultMessage(true, "thanks for $message"))
-  }
   private lateinit var engine: EmbeddedServer<*, *>
 
+
+  var wsProtocol: suspend KattyProtocol<KattyMessage>.(DefaultWebSocketSession) -> Unit = {
+    for (msg in incoming) {
+      log.info { "read" }
+    }
+  }
 
   open fun kattyModule(block: suspend Application.() -> Unit) {
     kattyModule = block
@@ -79,8 +87,8 @@ open class KattyServer(
       }
 
       connector {
-        host = this@KattyServer.bindAddress
-        port = this@KattyServer.port
+        host = this@KattyWebServer.bindAddress
+        port = this@KattyWebServer.port
       }
 
       engineConfiguration()
@@ -89,13 +97,13 @@ open class KattyServer(
 
   open suspend fun start() {
     val singleRun = isSingleRun()
-    log.trace { "KattyServer::start() singleRun:$singleRun commandContext: ${kattyCommandContextDefault()}" }
+    log.trace { "KattyWebServer::start() singleRun:$singleRun commandContext: ${kattyCommandContextDefault()}" }
 
 
     engine = embeddedServer(factory = engineFactory, rootConfig = serverConfig {
       //TODO FIX THIS
       log.warn { "fix embeddedServer call" }
-      //parentCoroutineContext = this@KattyServerOld.parentContext
+      //parentCoroutineContext = this@KattyWebServerOld.parentContext
       module {
         module(this)
       }
@@ -128,33 +136,36 @@ open class KattyServer(
   }
 
   override fun close() {
-    log.info { "KattyServer::close() .. stopping engine .." }
+    log.info { "KattyWebServer::close() .. stopping engine .." }
     if (::engine.isInitialized) engine.stop()
   }
 }
 
 
-fun Application.kattyDefaultModule(server: KattyServer) = routing {
-
+fun Application.kattyDefaultModule(server: KattyWebServer) = routing {
   if (server.wsPath != null) {
     webSocket(server.wsPath) {
-      var isFirst = true
-      for (frame in incoming) {
-        when (frame) {
-          is Frame.Binary -> {
-            val message = frame.readKattyMessage(server.binaryFormat)
-            server.protocol(this, server, message, isFirst)
-            isFirst = false
-          }
-
-          is Frame.Text -> {
-            log.warn { "Unexpected Frame.Text: $frame" }
-          }
-
-          else -> { //ping,pong,close ..
-            log.trace { "received: $frame" }
-          }
+      val incomingChannel = Channel<KattyMessage>(
+        capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
+      )
+      val outgoingChannel = Channel<KattyMessage>(
+        capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
+      )
+      val protocol = KattyProtocol(incomingChannel, outgoingChannel)
+      launch {
+        incoming.consumeAsFlow().filterIsInstance<Frame.Binary>().collect {
+          incomingChannel.send(it.readKattyMessage(server.binaryFormat))
         }
+      }
+      launch {
+        outgoingChannel.consumeAsFlow().collect {
+          sendKattyMessage(server.binaryFormat, it)
+        }
+      }
+      runCatching {
+        server.wsProtocol.invoke(protocol, this)
+      }.exceptionOrNull().also { err ->
+        if (err != null) log.error { "error in websocket: ${err.message}" }
       }
     }
   }
@@ -166,3 +177,7 @@ fun Frame.readKattyMessage(format: BinaryFormat): KattyMessage =
 suspend fun WebSocketServerSession.sendKattyMessage(
   format: BinaryFormat, message: KattyMessage
 ) = send(Frame.Binary(fin = true, format.encodeToByteArray(message)))
+
+
+suspend fun <R> KattyWebServer.withSingleDispatcher(block: suspend CoroutineScope.() -> R): R =
+  singleDispatcher(block)

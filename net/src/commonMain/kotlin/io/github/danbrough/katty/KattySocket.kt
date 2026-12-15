@@ -12,18 +12,22 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.BinaryFormat
 import kotlin.coroutines.CoroutineContext
 
 val log = logNet
 
 
-class KattySocket<T>(
+class KattySocket(
   val scope: CoroutineScope,
+  val binaryFormat: BinaryFormat,
   val dispatcher: CoroutineDispatcher = KattyUtils.ioDispatcher,
   override val key: CoroutineContext.Key<*> = KattySocket,
 ) : AutoCloseable, CoroutineContext.Element {
@@ -31,12 +35,14 @@ class KattySocket<T>(
   var job: Job? = null
   var socket: Socket? = null
   val selectorManager = SelectorManager(dispatcher)
-  val protocols = mutableListOf<KattyProtocol<T>>()
+  val protocols = mutableListOf<KattyProtocol<*>>()
 
-  companion object : CoroutineContext.Key<KattySocket<*>> {
-    suspend operator fun <T> invoke(
-      scope: CoroutineScope? = null, block: suspend KattySocket<T>.() -> Unit = {}
-    ): KattySocket<T> = KattySocket<T>(scope ?: shellContextScope()).also {
+  companion object : CoroutineContext.Key<KattySocket> {
+    suspend operator fun invoke(
+      binaryFormat: BinaryFormat,
+      scope: CoroutineScope? = null,
+      block: suspend KattySocket.() -> Unit = {}
+    ) = KattySocket(scope ?: shellContextScope(), binaryFormat).also {
       it.block()
     }
   }
@@ -52,65 +58,75 @@ class KattySocket<T>(
   }
 }
 
-private val SINGLE_DISPATCHER = Dispatchers.Default.limitedParallelism(1, "SINGLE_DISPATCHER")
-suspend fun <R> KattySocket<*>.withSingleDispatcher(block: suspend CoroutineScope.() -> R): R =
+val SINGLE_DISPATCHER = Dispatchers.Default.limitedParallelism(1, "SINGLE_DISPATCHER")
+suspend fun <R> KattySocket.withSingleDispatcher(block: suspend CoroutineScope.() -> R): R =
   singleDispatcher(block)
+
 
 suspend fun <R> KattyProtocol<*>.withSingleDispatcher(block: suspend CoroutineScope.() -> R): R =
   singleDispatcher(block)
 
-private suspend fun <R> singleDispatcher(block: suspend CoroutineScope.() -> R) =
+suspend fun <R> singleDispatcher(block: suspend CoroutineScope.() -> R) =
   withContext(SINGLE_DISPATCHER, block)
 
 
-suspend inline fun <reified T> KattySocket<T>.bind(
+suspend inline fun <reified T> KattySocket.bind(
   host: String,
   port: Int,
-  noinline bindOptions: SocketOptions.AcceptorOptions.() -> Unit = { reuseAddress = true },
-  crossinline protocolProvider: suspend () -> KattyProtocol<T>
+  incomingCapacity: Int = Channel.RENDEZVOUS,
+  incomingBufferOverflow: BufferOverflow = BufferOverflow.SUSPEND,
+  outgoingCapacity: Int = Channel.RENDEZVOUS,
+  outgoingBufferOverflow: BufferOverflow = BufferOverflow.SUSPEND,
+  noinline bindOptions: SocketOptions.AcceptorOptions.() -> Unit = {
+    reuseAddress = true
+  },
+  crossinline protocol: suspend KattyProtocol<T>.() -> Unit
 ) {
   log.info { "KattySocket.bind(): $host:$port" }
   job?.cancel("rebinding to $host:$port ..")
   socket?.close()
+
+
   job = scope.launch(dispatcher) {
     val backoffDelay = BackoffDelay()
     while (isActive) {
+      var protocol: KattyProtocol<T>? = null
       runCatching {
         log.trace { "KattySocket::binding to $host:$port.." }
         val connectedSocket = aSocket(selectorManager).tcp().bind(host, port, bindOptions)
         while (isActive) {
+          log.info { "waiting for accept .." }
           val boundSocket = connectedSocket.accept()
+          log.info { "accepted socket: $boundSocket" }
           socket = boundSocket
-          val readChannel = boundSocket.openReadChannel()
-          val writeChannel = boundSocket.openWriteChannel(autoFlush = true)
-          val protocol = protocolProvider()
+          val p = boundSocket.createKattyProtocol<T>(
+            binaryFormat,
+            Channel(incomingCapacity, incomingBufferOverflow),
+            Channel(outgoingCapacity, outgoingBufferOverflow),
+          )
+          protocol = p
           withSingleDispatcher {
-            protocols.add(protocol)
+            log.trace { "SINGLE_DISPATCHER: ${currentCoroutineContext()}" }
+            protocols.add(p)
+          }
+
+          log.trace { "launching p.protocol().." }
+          p.protocol()
+          log.trace { "launching p.protocol() done" }
+        }
+      }.exceptionOrNull().also { err ->
+        protocol?.also {
+          withSingleDispatcher {
+            protocols.remove(it as Any)
             log.trace { "SINGLE_DISPATCHER: ${currentCoroutineContext()} protocol count: ${protocols.size}" }
           }
-          launch {
-            while (!readChannel.isClosedForRead) {
-              val msg = readChannel.readLengthPrefixed<T>(protocol.binaryFormat) ?: break
-              log.trace { "readChannel::$msg sending to incoming ..." }
-              protocol.incoming.send(msg)
-            }
-          }
-
-          launch {
-            protocol.outgoing.consumeAsFlow().collect { msg ->
-              log.trace { "writeChannel::sending $msg" }
-              writeChannel.writeLengthPrefixed<T>(protocol.binaryFormat, msg)
-            }
-          }
-
-          launch {
-            protocol.run()
-          }
         }
-      }.exceptionOrNull()?.also { err ->
-        log.info { "bind to $host:$port failed: ${err.message}" }
-        backoffDelay.delay()
-        continue
+
+        if (err != null) {
+          log.info { "bind to $host:$port failed: ${err.message}" }
+          backoffDelay.delay()
+          continue
+        }
       }
     }
   }.also {
@@ -123,11 +139,15 @@ suspend inline fun <reified T> KattySocket<T>.bind(
   }
 }
 
-inline fun <reified T> KattySocket<T>.connectTCP(
-  protocol: KattyProtocol<T>, host: String, port: Int,
+inline fun <reified T : Any> KattySocket.connectTCP(
+  host: String, port: Int,
+  binaryFormat: BinaryFormat,
+  incomingChannel: Channel<T> = Channel(),
+  outgoingChannel: Channel<T> = Channel(),
   noinline connectOptions: SocketOptions.TCPClientSocketOptions.() -> Unit = {
     reuseAddress = true
   },
+  crossinline runProtocol: suspend KattyProtocol<T>.() -> Unit,
 ) {
   log.info { "KattyProtocol::connectTCP(): $host:$port" }
   job?.cancel("reconnecting to $host:$port ..")
@@ -135,36 +155,32 @@ inline fun <reified T> KattySocket<T>.connectTCP(
 
   scope.launch(dispatcher) {
     val backoffDelay = BackoffDelay()
+
+    var protocol: KattyProtocol<T>? = null
     while (isActive) {
       runCatching {
         val connectedSocket = aSocket(selectorManager).tcp().connect(host, port, connectOptions)
         socket = connectedSocket
-
-        val readChannel = connectedSocket.openReadChannel()
-        val writeChannel = connectedSocket.openWriteChannel(autoFlush = true)
-
+        val p = connectedSocket.createKattyProtocol<T>(
+          binaryFormat, incomingChannel, outgoingChannel
+        )
+        protocol = p
         withSingleDispatcher {
           log.trace { "SINGLE_DISPATCHER: ${currentCoroutineContext()}" }
-          protocols.add(protocol)
+          protocols.add(p)
         }
+        runProtocol.invoke(p)
 
-        launch {
-          while (!readChannel.isClosedForRead) {
-            val msg = readChannel.readLengthPrefixed<T>(protocol.binaryFormat) ?: break
-            log.trace { "readChannel::$msg" }
-            protocol.incoming.send(msg)
-          }
-        }
-
-        launch {
-          protocol.outgoing.consumeAsFlow().collect { msg ->
-            log.trace { "writeChannel::sending $msg" }
-            writeChannel.writeLengthPrefixed<T>(protocol.binaryFormat, msg)
-          }
-        }
-
-        protocol.run()
       }.exceptionOrNull().also { err ->
+        protocol?.also {
+          withSingleDispatcher {
+
+            protocols.remove(it)
+            log.trace { "SINGLE_DISPATCHER: ${currentCoroutineContext()} protocol count: ${protocols.size}" }
+          }
+          protocol = null
+        }
+
         if (err != null) {
           log.info { "connect to $host:$port failed: ${err.message}" }
           backoffDelay.delay()
@@ -180,6 +196,30 @@ inline fun <reified T> KattySocket<T>.connectTCP(
       log.error { "connect error: ${err?.message}" }
       close()
     }
-
   }
+}
+
+inline fun <reified T> Socket.createKattyProtocol(
+  binaryFormat: BinaryFormat,
+  incomingChannel: Channel<T>,
+  outgoingChannel: Channel<T>,
+): KattyProtocol<T> {
+  val readChannel = openReadChannel()
+  val writeChannel = openWriteChannel(autoFlush = true)
+
+  launch {
+    while (!readChannel.isClosedForRead) {
+      val msg = readChannel.readLengthPrefixed<T>(binaryFormat) ?: break
+      log.trace { "readChannel::$msg" }
+      incomingChannel.send(msg)
+    }
+  }
+
+  launch {
+    outgoingChannel.consumeAsFlow().collect { msg ->
+      log.trace { "writeChannel::$msg" }
+      writeChannel.writeLengthPrefixed<T>(binaryFormat, msg)
+    }
+  }
+  return KattyProtocol(incomingChannel, outgoingChannel)
 }

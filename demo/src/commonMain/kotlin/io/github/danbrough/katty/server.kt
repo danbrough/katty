@@ -1,6 +1,6 @@
 package io.github.danbrough.katty
 
-import io.github.danbrough.katty.server.KattyServer
+import io.github.danbrough.katty.server.KattyWebServer
 import io.github.danbrough.katty.server.kattyDefaultModule
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
@@ -14,11 +14,12 @@ import kotlin.time.Clock
 private val log = logDemo
 
 
-fun demoServerCommand() = shellContextCommand("server", KattyServer, "server [start|remove]") {
+fun demoServerCommand() = shellContextCommand("server", KattyWebServer, "server [start|remove]") {
   val cmdContext = kattyCommandContextDefault()
   log.warn { "KattyServer::commandContext: $cmdContext" }
 
-  KattyServer(cbor) {
+
+  KattyWebServer(cbor) {
     kattyModule {
       routing {
         get("/") {
@@ -37,7 +38,7 @@ fun demoServerCommand() = shellContextCommand("server", KattyServer, "server [st
         }
       }
 
-      kattyDefaultModule(this@KattyServer)
+      kattyDefaultModule(this@KattyWebServer)
     }
   }.apply {
     start()
