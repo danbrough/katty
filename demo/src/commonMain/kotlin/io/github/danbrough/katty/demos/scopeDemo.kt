@@ -23,7 +23,7 @@ val scopeDemo = basicCommand(
 ) {
   val args = input
   println("args: ${args.joinToString(",")} job: ${currentCoroutineContext().job}")
-  
+
   when (args.getOrNull(1)) {
     "shell" -> {
       log.debug { "shellCOntext:${shellContextOrNull()} commandContext:${kattyCommandContextDefaultOrNull()}" }
@@ -34,7 +34,7 @@ val scopeDemo = basicCommand(
     }
 
     "message" -> {
-      log.info { "scopeDemo::message ${shellContext(ContextMessage)?.message ?: "not yet set"}" }
+      log.info { "scopeDemo::message ${shellContext(ContextMessage).message}" }
 
 
       shellContextAdd(ContextMessage("message ${count++}"))

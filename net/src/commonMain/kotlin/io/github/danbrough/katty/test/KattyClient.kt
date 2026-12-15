@@ -19,7 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.SendChannel
@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
@@ -123,7 +124,7 @@ class KattyClient<T : Any>(
     connectionJob = scope.launch(dispatcher) {
       val backoff = BackoffDelay()
 
-      while (isActive) {
+      while (scope.isActive) {
         _state.value = if (_state.value is ConnectionState.Disconnected) {
           ConnectionState.Connecting
         } else {
@@ -137,15 +138,16 @@ class KattyClient<T : Any>(
 
           socket.runClientSession(onSession)
 
-          // Clean EOF from server
+          log.info { "KattyClient ($host:$port) session finished, reconnecting..." }
           _state.value = ConnectionState.Reconnecting(null)
         } catch (err: Throwable) {
-          if (!isActive) throw err
+          if (!scope.isActive) throw err
           val cause = if (err is CancellationException) null else err
           log.info { "KattyClient ($host:$port) disconnected: ${cause?.message ?: "EOF"}" }
           _state.value = ConnectionState.Reconnecting(cause)
         }
-        if (isActive) {
+
+        if (scope.isActive) {
           backoff.delay()
         }
       }
@@ -156,66 +158,86 @@ class KattyClient<T : Any>(
   private suspend fun Socket.runClientSession(
     onSession: suspend KattySession<T>.() -> Unit
   ) = use { socket ->
-    coroutineScope {
-      val incoming = Channel<T>(Channel.BUFFERED)
-      val writeMutex = Mutex()
+    val incoming = Channel<T>(Channel.BUFFERED)
+    val writeMutex = Mutex()
 
-      val reader = socket.openReadChannel()
-      val writer = socket.openWriteChannel(autoFlush = false)
+    val reader = socket.openReadChannel()
+    val writer = socket.openWriteChannel(autoFlush = false)
 
+    supervisorScope {
       // 1. Reader: detects EOF, malformed frames, or socketTimeout
       launch {
-        while (isActive) {
-          if (!reader.awaitContent(4)) break
-          val len = reader.readInt()
-          if (len == 0) continue // 0-length heartbeat
-          require(len in 1..maxFrameSize) { "Frame length $len exceeds max $maxFrameSize" }
-          val bytes = reader.readByteArray(len)
-          incoming.send(binaryCodec.decode(bytes))
+        try {
+          while (isActive) {
+            if (!reader.awaitContent(4)) break
+            val len = reader.readInt()
+            if (len == 0) continue // 0-length heartbeat
+            require(len in 1..maxFrameSize) { "Frame length $len exceeds max $maxFrameSize" }
+            val bytes = reader.readByteArray(len)
+            incoming.send(binaryCodec.decode(bytes))
+          }
+        } catch (e: Throwable) {
+          if (e !is CancellationException) log.debug { "Reader disconnected: ${e.message}" }
+        } finally {
+          incoming.close()
+          coroutineContext.cancelChildren()
         }
-        cancel("Peer closed connection")
       }
 
       // 2. Writer: retries any previously failed message, then drains outboundQueue
       launch {
-        while (isActive) {
-          val msg = pendingRetry ?: outboundQueue.receive()
-          pendingRetry = msg // Mark in-flight before writing
+        try {
+          while (isActive) {
+            val msg = pendingRetry ?: outboundQueue.receive()
+            pendingRetry = msg // Mark in-flight before writing
 
-          writeMutex.withLock {
-            val bytes = binaryCodec.encode(msg)
-            writer.writeInt(bytes.size)
-            writer.writeFully(bytes)
-            writer.flush()
+            writeMutex.withLock {
+              val bytes = binaryCodec.encode(msg)
+              writer.writeInt(bytes.size)
+              writer.writeFully(bytes)
+              writer.flush()
+            }
+
+            pendingRetry = null // Successfully flushed to OS socket
           }
-
-          pendingRetry = null // Successfully flushed to OS socket
+        } catch (e: Throwable) {
+          if (e !is CancellationException) log.debug { "Writer disconnected: ${e.message}" }
+        } finally {
+          coroutineContext.cancelChildren()
         }
       }
 
       // 3. Heartbeat: keeps connection alive and detects silent drops via flush/timeout
       launch {
-        while (isActive) {
-          delay(heartbeatMs)
-          writeMutex.withLock {
-            writer.writeInt(0)
-            writer.flush()
+        try {
+          while (isActive) {
+            delay(heartbeatMs)
+            writeMutex.withLock {
+              writer.writeInt(0)
+              writer.flush()
+            }
           }
+        } catch (e: Throwable) {
+          if (e !is CancellationException) log.debug { "Heartbeat disconnected: ${e.message}" }
+        } finally {
+          coroutineContext.cancelChildren()
         }
       }
 
       // 4. User session handler
       try {
         KattySession(incoming, outboundQueue).onSession()
+      } catch (e: Throwable) {
+        if (e !is CancellationException) log.debug { "Session handler error: ${e.message}" }
       } finally {
-        cancel("Session block completed")
+        coroutineContext.cancelChildren()
       }
     }
   }
 
   override fun close() {
     log.info { "KattyClient::close()" }
-    connectionJob?.cancel("Client closed")
+    connectionJob?.cancel(CancellationException("Client closed"))
     connectionJob = null
     outboundQueue.close()
     selectorManager.close()
