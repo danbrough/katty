@@ -40,6 +40,7 @@ kotlin {
       "kotlin.concurrent.atomics.ExperimentalAtomicApi",
       "kotlinx.serialization.ExperimentalSerializationApi",
       "kotlin.time.ExperimentalTime",
+      "kotlinx.coroutines.DelicateCoroutinesApi",
       "kotlin.uuid.ExperimentalUuidApi",
     )
   }

@@ -23,15 +23,6 @@ kotlinx-io = "0.9.3"
 publish = "0.37.0"
 
 agp = "9.5.3"
-##⬆= "9.6.0-alpha01"
-##⬆= "9.6.0-alpha02"
-##⬆= "9.6.0-alpha03"
-##⬆= "9.6.0-alpha04"
-##⬆= "9.6.0-alpha05"
-##⬆= "9.6.0-alpha06"
-##⬆= "9.6.0-alpha07"
-##⬆= "9.6.0-alpha08"
-##⬆= "9.6.0-alpha09"
 
 # https://github.com/Kotlin/dokka
 dokka = "2.3.1"
@@ -44,7 +35,6 @@ shadow = "9.6.1"
 # https://github.com/ajalt/mordant
 mordant = "3.1.1"
 datetime = "0.8.0"
-##    ⬆ = "0.8.0-0.6.x-compat"
 clikt = "5.2.1"
 # https://github.com/orchestr7/ktoml
 ktoml = "0.7.2"

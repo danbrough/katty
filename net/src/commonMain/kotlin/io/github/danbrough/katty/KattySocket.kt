@@ -9,6 +9,7 @@ import io.ktor.network.sockets.openReadChannel
 import io.ktor.network.sockets.openWriteChannel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -174,7 +175,6 @@ inline fun <reified T : Any> KattySocket.connectTCP(
       }.exceptionOrNull().also { err ->
         protocol?.also {
           withSingleDispatcher {
-
             protocols.remove(it)
             log.trace { "SINGLE_DISPATCHER: ${currentCoroutineContext()} protocol count: ${protocols.size}" }
           }
@@ -199,6 +199,7 @@ inline fun <reified T : Any> KattySocket.connectTCP(
   }
 }
 
+@OptIn(DelicateCoroutinesApi::class)
 inline fun <reified T> Socket.createKattyProtocol(
   binaryFormat: BinaryFormat,
   incomingChannel: Channel<T>,
@@ -217,8 +218,14 @@ inline fun <reified T> Socket.createKattyProtocol(
 
   launch {
     outgoingChannel.consumeAsFlow().collect { msg ->
-      log.trace { "writeChannel::$msg" }
-      writeChannel.writeLengthPrefixed<T>(binaryFormat, msg)
+      try {
+        log.trace { "writeChannel::$msg" }
+        writeChannel.writeLengthPrefixed<T>(binaryFormat, msg)
+        writeChannel.flush()
+        log.trace { "writeChannel::wrote message isClosedForSend: ${outgoingChannel.isClosedForSend}" }
+      } catch (err: Exception) {
+        log.error { "exception writing: $err" }
+      }
     }
   }
   return KattyProtocol(incomingChannel, outgoingChannel)

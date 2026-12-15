@@ -72,8 +72,12 @@ open class KattyWebServer(
 
   var wsProtocol: suspend KattyProtocol<KattyMessage>.(DefaultWebSocketSession) -> Unit = {
     for (msg in incoming) {
-      log.info { "read" }
+      log.info { "read: $msg" }
     }
+  }
+
+  fun wsProtocol(block: suspend KattyProtocol<KattyMessage>.(DefaultWebSocketSession) -> Unit) {
+    this.wsProtocol = block
   }
 
   open fun kattyModule(block: suspend Application.() -> Unit) {
