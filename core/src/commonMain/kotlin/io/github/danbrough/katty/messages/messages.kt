@@ -7,6 +7,8 @@ import kotlinx.serialization.PolymorphicSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.StringFormat
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.plus
 import kotlinx.serialization.modules.polymorphic
@@ -20,6 +22,17 @@ interface KattyResponseMessage
 
 @Serializable
 abstract class KattyMessage(open var id: String? = null)
+
+interface BinaryCodec<T> {
+  fun encode(o: T): ByteArray
+  fun decode(bytes: ByteArray): T
+}
+
+inline fun <reified T> BinaryFormat.toCodec(): BinaryCodec<T> = object : BinaryCodec<T> {
+  override fun encode(o: T): ByteArray = encodeToByteArray(o)
+
+  override fun decode(bytes: ByteArray): T = decodeFromByteArray(bytes)
+}
 
 @SerialName("RESULT")
 @Serializable

@@ -41,8 +41,8 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
       info("chat: action:$action socket:$socket")
       when (action) {
         "connect" -> {
-          val host = input.getOrNull(2) ?: error("No host provided")
-          val port = input.getOrNull(3)?.toInt() ?: error("No port provided")
+          val host = input.getOrNull(2) ?: "localhost"
+          val port = input.getOrNull(3)?.toInt() ?: 8888
           socket.connectTCP<KattyMessage>(
             host, port, cbor, incomingChannel = Channel(10), outgoingChannel = Channel(10)
           ) {
@@ -53,15 +53,15 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
         }
 
         "bind" -> {
-          val host = input.getOrNull(2) ?: error("No host provided")
-          val port = input.getOrNull(3)?.toInt() ?: error("No port provided")
+          val host = input.getOrNull(2) ?: "localhost"
+          val port = input.getOrNull(3)?.toInt() ?: 8888
           socket.bind<KattyMessage>(
             host,
             port,
           ) {
             for (msg in incoming) {
               info("received message:$msg")
-              this.withSingleDispatcher {
+              withSingleDispatcher {
                 socket.protocols.filterIsInstance<KattyProtocol<KattyMessage>>()
                   .filterNot { it == this@bind }.forEach {
                     it.outgoing.send(msg)
@@ -80,7 +80,8 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
           }"
 
           socket.withSingleDispatcher {
-            socket.protocols.filterIsInstance<KattyProtocol<KattyMessage>>().first().outgoing.send(
+            val protocol = socket.protocols.filterIsInstance<KattyProtocol<KattyMessage>>().first()
+            protocol.outgoing.send(
               ResultMessage(true, message)
             )
           }

@@ -6,6 +6,7 @@ import com.github.ajalt.mordant.rendering.TextStyles
 import io.github.danbrough.katty.command.BasicCommandHandler
 import io.github.danbrough.katty.config.registerConfigCommands
 import io.github.danbrough.katty.demos.ChatDemoCommand
+import io.github.danbrough.katty.demos.ChatDemoCommand2
 import io.github.danbrough.katty.demos.ChatWsDemoCommand
 import io.github.danbrough.katty.demos.ContextDemo
 import io.github.danbrough.katty.demos.DemoMarkDownCommand
@@ -63,6 +64,7 @@ suspend fun demoMain(args: Array<String>, vararg extraCommands: Pair<String, Bas
     demoClientCommand(),
     LaunchDemoCommand, SerializeDemoCommand,
     demoServerCommand(),
+    ChatDemoCommand2,
     ChatWsDemoCommand,
     basicCommand("forever", "Command that runs forever") {
       var n = 0

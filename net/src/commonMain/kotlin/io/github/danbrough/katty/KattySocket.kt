@@ -7,21 +7,27 @@ import io.ktor.network.sockets.SocketOptions
 import io.ktor.network.sockets.aSocket
 import io.ktor.network.sockets.openReadChannel
 import io.ktor.network.sockets.openWriteChannel
+import io.ktor.utils.io.writeInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.BinaryFormat
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 val log = logNet
 
@@ -112,7 +118,16 @@ suspend inline fun <reified T> KattySocket.bind(
           }
 
           log.trace { "launching p.protocol().." }
-          p.protocol()
+          launch {
+            try {
+              p.protocol()
+            } catch (err: Exception) {
+              if (err is CancellationException) {
+                ensureActive()
+              }
+              socket?.close()
+            }
+          }
           log.trace { "launching p.protocol() done" }
         }
       }.exceptionOrNull().also { err ->
@@ -147,6 +162,8 @@ inline fun <reified T : Any> KattySocket.connectTCP(
   outgoingChannel: Channel<T> = Channel(),
   noinline connectOptions: SocketOptions.TCPClientSocketOptions.() -> Unit = {
     reuseAddress = true
+    keepAlive = true
+    socketTimeout = 10_000
   },
   crossinline runProtocol: suspend KattyProtocol<T>.() -> Unit,
 ) {
@@ -162,9 +179,8 @@ inline fun <reified T : Any> KattySocket.connectTCP(
       runCatching {
         val connectedSocket = aSocket(selectorManager).tcp().connect(host, port, connectOptions)
         socket = connectedSocket
-        val p = connectedSocket.createKattyProtocol<T>(
-          binaryFormat, incomingChannel, outgoingChannel
-        )
+        val p =
+          connectedSocket.createKattyProtocol<T>(binaryFormat, incomingChannel, outgoingChannel)
         protocol = p
         withSingleDispatcher {
           log.trace { "SINGLE_DISPATCHER: ${currentCoroutineContext()}" }
@@ -199,34 +215,84 @@ inline fun <reified T : Any> KattySocket.connectTCP(
   }
 }
 
-@OptIn(DelicateCoroutinesApi::class)
 inline fun <reified T> Socket.createKattyProtocol(
   binaryFormat: BinaryFormat,
   incomingChannel: Channel<T>,
   outgoingChannel: Channel<T>,
+  heartbeatIntervalMs: Duration = 5.seconds,
 ): KattyProtocol<T> {
+  val socket = this
   val readChannel = openReadChannel()
-  val writeChannel = openWriteChannel(autoFlush = true)
+  val writeChannel = openWriteChannel(autoFlush = false)
+  val writeMutex = Mutex()
 
-  launch {
-    while (!readChannel.isClosedForRead) {
-      val msg = readChannel.readLengthPrefixed<T>(binaryFormat) ?: break
-      log.trace { "readChannel::$msg" }
-      incomingChannel.send(msg)
-    }
-  }
-
-  launch {
-    outgoingChannel.consumeAsFlow().collect { msg ->
-      try {
-        log.trace { "writeChannel::$msg" }
-        writeChannel.writeLengthPrefixed<T>(binaryFormat, msg)
-        writeChannel.flush()
-        log.trace { "writeChannel::wrote message isClosedForSend: ${outgoingChannel.isClosedForSend}" }
-      } catch (err: Exception) {
-        log.error { "exception writing: $err" }
+  // 1. Reader: detects EOF or socketTimeout
+  val readJob = launch {
+    try {
+      while (!readChannel.isClosedForRead) {
+        val msg = readChannel.readLengthPrefixed<T>(binaryFormat) ?: break
+        incomingChannel.send(msg)
       }
+    } catch (err: Exception) {
+      if (err is CancellationException) {
+        ensureActive()
+      }
+      log.trace { "Read failed: ${err.message}" }
+    } finally {
+      socket.close()
     }
   }
+
+  // 2. Writer: sends serialized messages
+  val writeJob = launch {
+    try {
+      for (msg in outgoingChannel) {
+        writeMutex.withLock {
+          writeChannel.writeLengthPrefixed(binaryFormat, msg)
+          writeChannel.flush()
+        }
+      }
+    } catch (err: Exception) {
+      if (err is CancellationException) {
+        ensureActive()
+      }
+      log.error { "Write failed: ${err.message}" }
+    } finally {
+      socket.close()
+    }
+  }
+
+  // 3. Heartbeat: sends a 4-byte 0x00000000 ping if idle
+  val heartbeatJob = launch {
+    try {
+      while (isActive) {
+        delay(heartbeatIntervalMs)
+        writeMutex.withLock {
+          writeChannel.writeInt(0)
+          writeChannel.flush()
+          //  log.trace { "sent heartbeat" }
+        }
+      }
+    } catch (err: Exception) {
+      if (err is CancellationException) {
+        ensureActive()
+      }
+      log.trace { "Heartbeat failed: ${err.message} closing socket" }
+      socket.close()
+    }
+  }
+
+  // Clean up channels when the socket closes
+  coroutineContext[Job]!!.invokeOnCompletion { cause ->
+    log.warn { "socket. invokeOnCompletion: cause: $cause" }
+    readJob.cancel()
+    writeJob.cancel()
+    heartbeatJob.cancel()
+    //incomingChannel.close(cause)
+    // Note: Only close outgoingChannel if you don't plan to reuse it across reconnects
+  }
+
   return KattyProtocol(incomingChannel, outgoingChannel)
 }
+
+

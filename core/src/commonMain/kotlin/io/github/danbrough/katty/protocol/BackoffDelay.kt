@@ -32,4 +32,8 @@ class BackoffDelay(
   }
 
   suspend inline fun delay() = kotlinx.coroutines.delay(calculate())
+
+  fun reset() {
+    currentAttempt = 0
+  }
 }

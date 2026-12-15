@@ -12,18 +12,8 @@ import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import org.danbrough.klog.logger
 
-internal val logNet = logger("KATTY_NET")
+val logNet = logger("KATTY_NET")
 
-suspend inline fun <reified T> ByteReadChannel.readLengthPrefixed(format: BinaryFormat): T? {
-  // Check if at least 4 bytes are available for the Int length prefix
-  if (!awaitContent(4)) return null
-  val length = readInt()
-  val bytes = readByteArray(length)
-  return format.decodeFromByteArray<T>(bytes)
-}
-
-suspend fun ByteReadChannel.readKattyMessage(format: BinaryFormat) =
-  readLengthPrefixed<KattyMessage>(format)
 
 suspend inline fun <reified T> ByteWriteChannel.writeLengthPrefixed(format: BinaryFormat, o: T) {
   val bytes = format.encodeToByteArray<T>(o)
@@ -34,4 +24,16 @@ suspend inline fun <reified T> ByteWriteChannel.writeLengthPrefixed(format: Bina
 suspend fun ByteWriteChannel.writeKattyMessage(format: BinaryFormat, o: KattyMessage) =
   writeLengthPrefixed(format, o)
 
+
+// --- Framing with 0-byte Heartbeat support ---
+
+suspend inline fun <reified T> ByteReadChannel.readLengthPrefixed(format: BinaryFormat): T? {
+  while (true) {
+    if (!awaitContent(4)) return null
+    val length = readInt()
+    if (length == 0) continue // Ignore 0-length heartbeat frame
+    val bytes = readByteArray(length)
+    return format.decodeFromByteArray<T>(bytes)
+  }
+}
 
