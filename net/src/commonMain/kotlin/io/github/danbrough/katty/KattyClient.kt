@@ -1,8 +1,6 @@
-package io.github.danbrough.katty.test
+package io.github.danbrough.katty
 
 
-import io.github.danbrough.katty.KattyUtils
-import io.github.danbrough.katty.logNet
 import io.github.danbrough.katty.messages.BinaryCodec
 import io.github.danbrough.katty.protocol.BackoffDelay
 import io.ktor.network.selector.SelectorManager
@@ -23,7 +21,6 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.SendChannel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +70,7 @@ sealed interface ConnectionState {
   data object Connected : ConnectionState
   data class Reconnecting(val lastError: Throwable?) : ConnectionState
 }
+
 
 open class KattySession<T>(
   val incoming: ReceiveChannel<T>,

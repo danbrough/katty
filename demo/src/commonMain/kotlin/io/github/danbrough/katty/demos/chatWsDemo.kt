@@ -43,9 +43,8 @@ val ChatWsDemoCommand = "wschat" to object : BasicCommand(
             }
           }
         }
-        wsProtocol {
+        wsSession {
           log.trace { "received: $it" }
-
         }
       }
     }

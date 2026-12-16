@@ -1,8 +1,6 @@
-package io.github.danbrough.katty.test
+package io.github.danbrough.katty
 
 
-import io.github.danbrough.katty.KattyUtils
-import io.github.danbrough.katty.logNet
 import io.github.danbrough.katty.messages.BinaryCodec
 import io.github.danbrough.katty.protocol.BackoffDelay
 import io.ktor.network.selector.SelectorManager
@@ -69,6 +67,7 @@ sealed interface ServerState {
   data class Listening(val localAddress: SocketAddress) : ServerState
   data class Error(val cause: Throwable) : ServerState
 }
+
 
 /**
  * Extended session for the server side that also exposes the client's remoteAddress

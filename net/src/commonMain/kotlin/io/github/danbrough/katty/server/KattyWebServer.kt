@@ -1,10 +1,9 @@
 package io.github.danbrough.katty.server
 
-import io.github.danbrough.katty.KattyProtocol
+import io.github.danbrough.katty.KattySession
 import io.github.danbrough.katty.isSingleRun
 import io.github.danbrough.katty.kattyCommandContextDefault
 import io.github.danbrough.katty.messages.KattyMessage
-import io.github.danbrough.katty.singleDispatcher
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.application.serverConfig
@@ -26,7 +25,6 @@ import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readBytes
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.consumeAsFlow
@@ -70,14 +68,14 @@ open class KattyWebServer(
   private lateinit var engine: EmbeddedServer<*, *>
 
 
-  var wsProtocol: suspend KattyProtocol<KattyMessage>.(DefaultWebSocketSession) -> Unit = {
+  var wsSession: suspend KattySession<KattyMessage>.(DefaultWebSocketSession) -> Unit = {
     for (msg in incoming) {
       log.info { "read: $msg" }
     }
   }
 
-  fun wsProtocol(block: suspend KattyProtocol<KattyMessage>.(DefaultWebSocketSession) -> Unit) {
-    this.wsProtocol = block
+  fun wsSession(block: suspend KattySession<KattyMessage>.(DefaultWebSocketSession) -> Unit) {
+    this.wsSession = block
   }
 
   open fun kattyModule(block: suspend Application.() -> Unit) {
@@ -155,7 +153,7 @@ fun Application.kattyDefaultModule(server: KattyWebServer) = routing {
       val outgoingChannel = Channel<KattyMessage>(
         capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
       )
-      val protocol = KattyProtocol(incomingChannel, outgoingChannel)
+      val protocol = KattySession(incomingChannel, outgoingChannel)
       launch {
         incoming.consumeAsFlow().filterIsInstance<Frame.Binary>().collect {
           incomingChannel.send(it.readKattyMessage(server.binaryFormat))
@@ -167,7 +165,7 @@ fun Application.kattyDefaultModule(server: KattyWebServer) = routing {
         }
       }
       runCatching {
-        server.wsProtocol.invoke(protocol, this)
+        server.wsSession.invoke(protocol, this)
       }.exceptionOrNull().also { err ->
         if (err != null) log.error { "error in websocket: ${err.message}" }
       }
@@ -183,5 +181,3 @@ suspend fun WebSocketServerSession.sendKattyMessage(
 ) = send(Frame.Binary(fin = true, format.encodeToByteArray(message)))
 
 
-suspend fun <R> KattyWebServer.withSingleDispatcher(block: suspend CoroutineScope.() -> R): R =
-  singleDispatcher(block)

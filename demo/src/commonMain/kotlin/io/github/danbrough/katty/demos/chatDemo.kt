@@ -1,19 +1,19 @@
 package io.github.danbrough.katty.demos
 
 import io.github.danbrough.katty.BasicCommand
+import io.github.danbrough.katty.KattyClient
+import io.github.danbrough.katty.KattyClientSession
 import io.github.danbrough.katty.KattyCommandContext
-import io.github.danbrough.katty.KattyProtocol
-import io.github.danbrough.katty.KattySocket
-import io.github.danbrough.katty.bind
+import io.github.danbrough.katty.KattyServer
+import io.github.danbrough.katty.KattySession
 import io.github.danbrough.katty.cbor
-import io.github.danbrough.katty.connectTCP
 import io.github.danbrough.katty.logDemo
 import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.ResultMessage
+import io.github.danbrough.katty.messages.toCodec
 import io.github.danbrough.katty.shellContext
 import io.github.danbrough.katty.shellContextRegisterProvider
-import io.github.danbrough.katty.withSingleDispatcher
-import kotlinx.coroutines.channels.Channel
+import io.github.danbrough.katty.shellContextScope
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.coroutines.CoroutineContext
@@ -21,53 +21,104 @@ import kotlin.time.Clock
 
 private val log = logDemo
 
-object SocketKey : CoroutineContext.Key<KattySocket>
+
+class ChatDemo(override val key: CoroutineContext.Key<*> = ChatDemo) : CoroutineContext.Element,
+  AutoCloseable {
+  companion object : CoroutineContext.Key<ChatDemo>
+
+  var client: KattyClient<KattyMessage>? = null
+
+  suspend fun connect(
+    host: String, port: Int, sessionHandler: suspend KattySession<KattyMessage>.() -> Unit
+  ) {
+    log.debug { "connect: $host:$port" }
+    client?.also {
+      it.close()
+      client = null
+    }
+    client = KattyClient<KattyMessage>(host, port, cbor.toCodec(), shellContext().scope).apply {
+      start(onSession = sessionHandler)
+    }
+  }
+
+  var server: KattyServer<KattyMessage>? = null
+
+  suspend fun bind(
+    host: String, port: Int, sessionHandler: suspend KattyClientSession<KattyMessage>.() -> Unit
+  ) {
+    server?.also {
+      it.close()
+      server = null
+    }
+    server = KattyServer<KattyMessage>(host, port, cbor.toCodec(), shellContextScope()).apply {
+      start(onClientConnected = sessionHandler)
+    }
+  }
+
+  suspend fun send(message: String) {
+    client?.also { chatClient ->
+      chatClient.send(ResultMessage(true, message))
+    } ?: server?.also { chatServer ->
+      chatServer.broadcast(ResultMessage(true, "Server says: $message"))
+    }
+  }
+
+  override fun close() {
+    log.info { "ChatDemo::close()" }
+    client?.also {
+      it.close()
+      client = null
+    }
+    server?.also {
+      it.close()
+      server = null
+    }
+  }
+}
 
 val ChatDemoCommand = "chat" to object : BasicCommand(
-  "chat ((server|client) start address port) | message [text])"
+  "chat ((connect address port) | (bind address port) | send [text] | close )"
 ) {
 
   override suspend fun initialize() {
-    shellContextRegisterProvider(SocketKey) {
-      KattySocket(cbor) {}
+    shellContextRegisterProvider(ChatDemo) {
+      ChatDemo()
     }
   }
 
   override suspend fun invoke(context: KattyCommandContext<List<String>>) {
+    val demo = shellContext(ChatDemo)
     context.run {
       val action = input.getOrNull(1) ?: error("no action specified")
-      val socket: KattySocket = shellContext(SocketKey)
-
-      info("chat: action:$action socket:$socket")
+      //val socket: KattySocket = shellContext(SocketKey)
+      val host = input.getOrNull(2) ?: "localhost"
+      val port = input.getOrNull(3)?.toInt() ?: 8888
+      info("chat: action:$action")
       when (action) {
         "connect" -> {
-          val host = input.getOrNull(2) ?: "localhost"
-          val port = input.getOrNull(3)?.toInt() ?: 8888
-          socket.connectTCP<KattyMessage>(
-            host, port, cbor, incomingChannel = Channel(10), outgoingChannel = Channel(10)
-          ) {
-            for (msg in incoming) {
-              info("received: $msg")
+          demo.connect(host, port) {
+            try {
+              for (msg in incoming) {
+                info("received: $msg")
+              }
+            } catch (e: Exception) {
+              log.error { "connect session finished: $e" }
+            } finally {
+              log.error { "connect session finished" }
             }
           }
         }
 
+        "close" -> demo.close()
+
         "bind" -> {
-          val host = input.getOrNull(2) ?: "localhost"
-          val port = input.getOrNull(3)?.toInt() ?: 8888
-          socket.bind<KattyMessage>(
-            host,
-            port,
-          ) {
-            for (msg in incoming) {
-              info("received message:$msg")
-              withSingleDispatcher {
-                socket.protocols.filterIsInstance<KattyProtocol<KattyMessage>>()
-                  .filterNot { it == this@bind }.forEach {
-                    it.outgoing.send(msg)
-                  }
+          demo.bind(host, port) {
+            try {
+              for (msg in incoming) {
+                info("received: $msg from $remoteAddress")
               }
-              info("finished with incoming message")
+            } catch (e: Exception) {
+              log.error { "bind session finished: $e" }
             }
           }
         }
@@ -79,12 +130,7 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
             )
           }"
 
-          socket.withSingleDispatcher {
-            val protocol = socket.protocols.filterIsInstance<KattyProtocol<KattyMessage>>().first()
-            protocol.outgoing.send(
-              ResultMessage(true, message)
-            )
-          }
+          demo.send(message)
         }
       }
     }
