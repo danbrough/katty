@@ -3,13 +3,13 @@ package io.github.danbrough.katty.tcp
 
 import io.github.danbrough.katty.KattySession
 import io.github.danbrough.katty.KattyUtils
+import io.github.danbrough.katty.ServerState
 import io.github.danbrough.katty.logNet
 import io.github.danbrough.katty.messages.BinaryCodec
 import io.github.danbrough.katty.protocol.BackoffDelay
 import io.ktor.network.selector.SelectorManager
 import io.ktor.network.sockets.ServerSocket
 import io.ktor.network.sockets.Socket
-import io.ktor.network.sockets.SocketAddress
 import io.ktor.network.sockets.SocketOptions
 import io.ktor.network.sockets.aSocket
 import io.ktor.network.sockets.openReadChannel
@@ -63,15 +63,9 @@ private val log = logNet
  * // Broadcast to all active clients from anywhere
  * server.broadcast(MyMessage.ServerAnnouncement("Hello all!"))
  */
-sealed interface ServerState {
-  data object Stopped : ServerState
-  data object Starting : ServerState
-  data class Listening(val localAddress: SocketAddress) : ServerState
-  data class Error(val cause: Throwable) : ServerState
-}
 
 
-class KattyTCPServer<T : Any>(
+class TCPServer<T : Any>(
   val host: String = "0.0.0.0",
   val port: Int,
   val binaryCodec: BinaryCodec<T>,

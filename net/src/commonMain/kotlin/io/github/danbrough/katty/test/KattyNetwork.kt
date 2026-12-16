@@ -1,12 +1,12 @@
 package io.github.danbrough.katty.test
 
+import io.github.danbrough.katty.ConnectionState
 import io.github.danbrough.katty.KattySession
 import io.github.danbrough.katty.KattyUtils
+import io.github.danbrough.katty.ServerState
 import io.github.danbrough.katty.logNet
 import io.github.danbrough.katty.messages.BinaryCodec
 import io.github.danbrough.katty.protocol.BackoffDelay
-import io.github.danbrough.katty.tcp.ConnectionState
-import io.github.danbrough.katty.tcp.ServerState
 import io.ktor.network.selector.SelectorManager
 import io.ktor.network.sockets.ServerSocket
 import io.ktor.network.sockets.Socket

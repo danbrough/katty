@@ -1,6 +1,7 @@
 package io.github.danbrough.katty.tcp
 
 
+import io.github.danbrough.katty.ConnectionState
 import io.github.danbrough.katty.KattySession
 import io.github.danbrough.katty.KattyUtils
 import io.github.danbrough.katty.logNet
@@ -66,20 +67,15 @@ import kotlin.time.Duration.Companion.seconds
 
 private val log = logNet
 
-sealed interface ConnectionState {
-  data object Disconnected : ConnectionState
-  data object Connecting : ConnectionState
-  data object Connected : ConnectionState
-  data class Reconnecting(val lastError: Throwable?) : ConnectionState
-}
 
-
-class KattyTCPClient<T : Any>(
+class TCPClient<T : Any>(
   val host: String,
   val port: Int,
   val binaryCodec: BinaryCodec<T>,
   private val scope: CoroutineScope,
   private val dispatcher: CoroutineDispatcher = KattyUtils.ioDispatcher,
+  // Outbound queue persists across reconnects
+  private val outboundQueue: Channel<T> = Channel(Channel.BUFFERED),
   private val heartbeatMs: Duration = 5.seconds,
   private val maxFrameSize: Int = 1024 * 1024, // 1MB cap against malformed packets
 ) : AutoCloseable {
@@ -87,8 +83,6 @@ class KattyTCPClient<T : Any>(
   private val selectorManager = SelectorManager(dispatcher)
   private var connectionJob: Job? = null
 
-  // Outbound queue persists across reconnects
-  private val outboundQueue = Channel<T>(Channel.BUFFERED)
 
   // Holds a failed in-flight message so it is retried on the next connection
   @Volatile
