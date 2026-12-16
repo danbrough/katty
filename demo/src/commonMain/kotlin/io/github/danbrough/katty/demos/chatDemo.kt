@@ -1,10 +1,7 @@
 package io.github.danbrough.katty.demos
 
 import io.github.danbrough.katty.BasicCommand
-import io.github.danbrough.katty.KattyClient
-import io.github.danbrough.katty.KattyClientSession
 import io.github.danbrough.katty.KattyCommandContext
-import io.github.danbrough.katty.KattyServer
 import io.github.danbrough.katty.KattySession
 import io.github.danbrough.katty.cbor
 import io.github.danbrough.katty.logDemo
@@ -14,6 +11,10 @@ import io.github.danbrough.katty.messages.toCodec
 import io.github.danbrough.katty.shellContext
 import io.github.danbrough.katty.shellContextRegisterProvider
 import io.github.danbrough.katty.shellContextScope
+import io.github.danbrough.katty.tcp.KattyTCPClient
+import io.github.danbrough.katty.tcp.KattyTCPServer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.coroutines.CoroutineContext
@@ -26,7 +27,7 @@ class ChatDemo(override val key: CoroutineContext.Key<*> = ChatDemo) : Coroutine
   AutoCloseable {
   companion object : CoroutineContext.Key<ChatDemo>
 
-  var client: KattyClient<KattyMessage>? = null
+  var client: KattyTCPClient<KattyMessage>? = null
 
   suspend fun connect(
     host: String, port: Int, sessionHandler: suspend KattySession<KattyMessage>.() -> Unit
@@ -36,23 +37,24 @@ class ChatDemo(override val key: CoroutineContext.Key<*> = ChatDemo) : Coroutine
       it.close()
       client = null
     }
-    client = KattyClient<KattyMessage>(host, port, cbor.toCodec(), shellContext().scope).apply {
+    client = KattyTCPClient<KattyMessage>(host, port, cbor.toCodec(), shellContext().scope).apply {
       start(onSession = sessionHandler)
     }
   }
 
-  var server: KattyServer<KattyMessage>? = null
+  var server: KattyTCPServer<KattyMessage>? = null
 
   suspend fun bind(
-    host: String, port: Int, sessionHandler: suspend KattyClientSession<KattyMessage>.() -> Unit
+    host: String, port: Int, sessionHandler: suspend KattySession<KattyMessage>.() -> Unit
   ) {
     server?.also {
       it.close()
       server = null
     }
-    server = KattyServer<KattyMessage>(host, port, cbor.toCodec(), shellContextScope()).apply {
+    server = KattyTCPServer<KattyMessage>(host, port, cbor.toCodec(), shellContextScope()).apply {
       start(onClientConnected = sessionHandler)
     }
+    currentCoroutineContext()[Job]?.join()
   }
 
   suspend fun send(message: String) {

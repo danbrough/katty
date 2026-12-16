@@ -1,19 +1,21 @@
 package io.github.danbrough.katty.client
 
+import io.github.danbrough.katty.http.defaultHttpClient
 import io.github.danbrough.katty.logNet
 import io.github.danbrough.katty.messages.KattyMessage
-import io.github.danbrough.katty.net.defaultHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.websocket.Frame
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -84,6 +86,9 @@ class WsClient(
             sessionHandler(this@WsClient)
           }
         } catch (e: Throwable) {
+          if (e is CancellationException) {
+            ensureActive()
+          }
           println("WebSocket Error: ${e.message} - ${e.stackTraceToString()}")
           if (isActive) {
             delay(5.seconds)

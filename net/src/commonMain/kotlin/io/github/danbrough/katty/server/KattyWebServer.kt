@@ -4,6 +4,8 @@ import io.github.danbrough.katty.KattySession
 import io.github.danbrough.katty.isSingleRun
 import io.github.danbrough.katty.kattyCommandContextDefault
 import io.github.danbrough.katty.messages.KattyMessage
+import io.ktor.network.sockets.InetSocketAddress
+import io.ktor.network.sockets.SocketAddress
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.application.serverConfig
@@ -15,6 +17,7 @@ import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.forwardedheaders.ForwardedHeaders
+import io.ktor.server.plugins.origin
 import io.ktor.server.routing.IgnoreTrailingSlash
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.WebSocketServerSession
@@ -25,6 +28,7 @@ import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readBytes
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.consumeAsFlow
@@ -147,13 +151,22 @@ open class KattyWebServer(
 fun Application.kattyDefaultModule(server: KattyWebServer) = routing {
   if (server.wsPath != null) {
     webSocket(server.wsPath) {
+      
       val incomingChannel = Channel<KattyMessage>(
         capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
       )
       val outgoingChannel = Channel<KattyMessage>(
         capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
       )
-      val protocol = KattySession(incomingChannel, outgoingChannel)
+      val point = call.request.origin // or call.request.local for direct socket IP
+
+      // 1. Ktor SocketAddress (multiplatform)
+      val ktorSocketAddress: SocketAddress =
+        InetSocketAddress(point.remoteAddress, point.remotePort)
+
+      val protocol = KattySession(incomingChannel, outgoingChannel, ktorSocketAddress) {
+        cancel("Session closed")
+      }
       launch {
         incoming.consumeAsFlow().filterIsInstance<Frame.Binary>().collect {
           incomingChannel.send(it.readKattyMessage(server.binaryFormat))

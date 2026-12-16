@@ -21,7 +21,7 @@ private val log = logDemo
 private object KEY_WS_SERVER : CoroutineContext.Key<KattyWebServer>
 
 val ChatWsDemoCommand = "wschat" to object : BasicCommand(
-  "wschat ((server|client) start address port) | message [text])"
+  "wschat ( bind | connect (host port)  | message [text])"
 ) {
 
 
@@ -29,7 +29,7 @@ val ChatWsDemoCommand = "wschat" to object : BasicCommand(
     val server = shellContext(KEY_WS_SERVER) {
       KattyWebServer(cbor) {
         bindAddress = context.input.getOrNull(2) ?: "localhost"
-        port = context.input.getOrNull(2)?.toInt() ?: 8080
+        port = context.input.getOrNull(3)?.toInt() ?: 8080
         kattyModule {
           kattyDefaultModule(this@KattyWebServer)
           routing {

@@ -1,6 +1,9 @@
-package io.github.danbrough.katty
+package io.github.danbrough.katty.tcp
 
 
+import io.github.danbrough.katty.KattySession
+import io.github.danbrough.katty.KattyUtils
+import io.github.danbrough.katty.logNet
 import io.github.danbrough.katty.messages.BinaryCodec
 import io.github.danbrough.katty.protocol.BackoffDelay
 import io.ktor.network.selector.SelectorManager
@@ -21,8 +24,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ReceiveChannel
-import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -35,6 +36,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -69,20 +71,7 @@ sealed interface ServerState {
 }
 
 
-/**
- * Extended session for the server side that also exposes the client's remoteAddress
- * and allows closing an individual client connection.
- */
-class KattyClientSession<T>(
-  incoming: ReceiveChannel<T>,
-  outgoing: SendChannel<T>,
-  val remoteAddress: SocketAddress,
-  private val onClose: () -> Unit,
-) : KattySession<T>(incoming, outgoing) {
-  fun close() = onClose()
-}
-
-class KattyServer<T : Any>(
+class KattyTCPServer<T : Any>(
   val host: String = "0.0.0.0",
   val port: Int,
   val binaryCodec: BinaryCodec<T>,
@@ -99,8 +88,8 @@ class KattyServer<T : Any>(
   private val _state = MutableStateFlow<ServerState>(ServerState.Stopped)
   val state: StateFlow<ServerState> = _state.asStateFlow()
 
-  private val _sessions = MutableStateFlow<Set<KattyClientSession<T>>>(emptySet())
-  val sessions: StateFlow<Set<KattyClientSession<T>>> = _sessions.asStateFlow()
+  private val _sessions = MutableStateFlow<Set<KattySession<T>>>(emptySet())
+  val sessions: StateFlow<Set<KattySession<T>>> = _sessions.asStateFlow()
 
   /** Broadcasts a message to all currently connected clients. */
   suspend fun broadcast(msg: T) {
@@ -117,7 +106,7 @@ class KattyServer<T : Any>(
   fun start(
     bindOptions: SocketOptions.AcceptorOptions.() -> Unit = {
       reuseAddress = true
-    }, onClientConnected: suspend KattyClientSession<T>.() -> Unit
+    }, onClientConnected: suspend KattySession<T>.() -> Unit
   ) {
     serverJob?.cancel()
     serverJob = scope.launch(dispatcher) {
@@ -156,7 +145,7 @@ class KattyServer<T : Any>(
   }
 
   private suspend fun handleClient(
-    socket: Socket, onClientConnected: suspend KattyClientSession<T>.() -> Unit
+    socket: Socket, onClientConnected: suspend KattySession<T>.() -> Unit
   ) {
     val remoteAddr = socket.remoteAddress
     log.info { "Client connected: $remoteAddr" }
@@ -168,7 +157,7 @@ class KattyServer<T : Any>(
           val outgoing = Channel<T>(Channel.BUFFERED)
           val writeMutex = Mutex()
 
-          val session = KattyClientSession(
+          val session = KattySession(
             incoming = incoming,
             outgoing = outgoing,
             remoteAddress = remoteAddr,
@@ -186,7 +175,7 @@ class KattyServer<T : Any>(
               while (isActive) {
                 // Note: Ktor's ServerSocket accept() sockets don't inherit client socketTimeout,
                 // so we wrap awaitContent(4) with withTimeout to detect silent client drops.
-                val hasHeader = kotlinx.coroutines.withTimeoutOrNull(readTimeoutMs) {
+                val hasHeader = withTimeoutOrNull(readTimeoutMs) {
                   reader.awaitContent(4)
                 } ?: error("Client $remoteAddr read timed out after ${readTimeoutMs}ms")
 

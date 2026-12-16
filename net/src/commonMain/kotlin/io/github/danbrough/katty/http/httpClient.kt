@@ -1,4 +1,4 @@
-package io.github.danbrough.katty.net
+package io.github.danbrough.katty.http
 
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig

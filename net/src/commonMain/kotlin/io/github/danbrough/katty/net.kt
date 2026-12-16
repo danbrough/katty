@@ -1,12 +1,15 @@
 package io.github.danbrough.katty
 
 import io.github.danbrough.katty.messages.KattyMessage
+import io.ktor.network.sockets.SocketAddress
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.readByteArray
 import io.ktor.utils.io.readInt
 import io.ktor.utils.io.writeByteArray
 import io.ktor.utils.io.writeInt
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.serialization.BinaryFormat
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
@@ -37,3 +40,13 @@ suspend inline fun <reified T> ByteReadChannel.readLengthPrefixed(format: Binary
   }
 }
 
+
+open class KattySession<T>(
+  val incoming: ReceiveChannel<T>,
+  val outgoing: SendChannel<T>,
+  val remoteAddress: SocketAddress,
+  private val onClose: () -> Unit,
+) {
+  suspend inline fun send(msg: T) = outgoing.send(msg)
+  fun close() = onClose()
+}

@@ -1,6 +1,9 @@
-package io.github.danbrough.katty
+package io.github.danbrough.katty.tcp
 
 
+import io.github.danbrough.katty.KattySession
+import io.github.danbrough.katty.KattyUtils
+import io.github.danbrough.katty.logNet
 import io.github.danbrough.katty.messages.BinaryCodec
 import io.github.danbrough.katty.protocol.BackoffDelay
 import io.ktor.network.selector.SelectorManager
@@ -17,10 +20,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ReceiveChannel
-import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,14 +74,7 @@ sealed interface ConnectionState {
 }
 
 
-open class KattySession<T>(
-  val incoming: ReceiveChannel<T>,
-  val outgoing: SendChannel<T>,
-) {
-  suspend inline fun send(msg: T) = outgoing.send(msg)
-}
-
-class KattyClient<T : Any>(
+class KattyTCPClient<T : Any>(
   val host: String,
   val port: Int,
   val binaryCodec: BinaryCodec<T>,
@@ -134,7 +129,7 @@ class KattyClient<T : Any>(
           backoff.reset()
           _state.value = ConnectionState.Connected
 
-          socket.runClientSession(onSession)
+          runClientSession(socket, onSession)
 
           log.info { "KattyClient ($host:$port) session finished, reconnecting..." }
           _state.value = ConnectionState.Reconnecting(null)
@@ -153,9 +148,9 @@ class KattyClient<T : Any>(
     }
   }
 
-  private suspend fun Socket.runClientSession(
-    onSession: suspend KattySession<T>.() -> Unit
-  ) = use { socket ->
+  private suspend fun runClientSession(
+    socket: Socket, onSession: suspend KattySession<T>.() -> Unit
+  ) = socket.use {
     val incoming = Channel<T>(Channel.BUFFERED)
     val writeMutex = Mutex()
 
@@ -224,7 +219,11 @@ class KattyClient<T : Any>(
 
       // 4. User session handler
       try {
-        KattySession(incoming, outboundQueue).onSession()
+        KattySession(
+          incoming,
+          outboundQueue,
+          remoteAddress = socket.remoteAddress,
+          onClose = { cancel("Session closed") }).onSession()
       } catch (e: Throwable) {
         if (e !is CancellationException) log.debug { "Session handler error: ${e.message}" }
       } finally {
