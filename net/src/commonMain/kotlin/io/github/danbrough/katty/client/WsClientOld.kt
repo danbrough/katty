@@ -35,16 +35,16 @@ import kotlin.time.Duration.Companion.seconds
 private val log = logNet
 
 
-class WsClient(
+class WsClientOld(
   val scope: CoroutineScope,
   val url: String,
   val binaryFormat: BinaryFormat,
   val httpClient: HttpClient = defaultHttpClient,
-  override val key: CoroutineContext.Key<*> = WsClient,
+  override val key: CoroutineContext.Key<*> = WsClientOld,
   val requestBuilder: HttpRequestBuilder.() -> Unit = {},
-  val sessionHandler: suspend DefaultClientWebSocketSession.(WsClient) -> Unit
+  val sessionHandler: suspend DefaultClientWebSocketSession.(WsClientOld) -> Unit
 ) : AutoCloseable, CoroutineContext.Element {
-  companion object : CoroutineContext.Key<WsClient>
+  companion object : CoroutineContext.Key<WsClientOld>
 
 
   private var session: DefaultClientWebSocketSession? = null
@@ -83,7 +83,7 @@ class WsClient(
           // Establishes a persistent, reusable WebSockets stream
           httpClient.webSocket(wsUrl, requestBuilder) {
             session = this
-            sessionHandler(this@WsClient)
+            sessionHandler(this@WsClientOld)
           }
         } catch (e: Throwable) {
           if (e is CancellationException) {

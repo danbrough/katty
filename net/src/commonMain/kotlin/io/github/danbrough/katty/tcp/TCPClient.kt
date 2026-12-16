@@ -216,7 +216,7 @@ class TCPClient<T : Any>(
         KattySession(
           incoming,
           outboundQueue,
-          remoteAddress = socket.remoteAddress,
+          //remoteAddress = socket.remoteAddress,
           onClose = { cancel("Session closed") }).onSession()
       } catch (e: Throwable) {
         if (e !is CancellationException) log.debug { "Session handler error: ${e.message}" }

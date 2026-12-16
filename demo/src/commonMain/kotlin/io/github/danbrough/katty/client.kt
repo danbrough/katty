@@ -1,6 +1,6 @@
 package io.github.danbrough.katty
 
-import io.github.danbrough.katty.client.WsClient
+import io.github.danbrough.katty.client.WsClientOld
 import io.github.danbrough.katty.messages.Exit
 import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.ResultMessage
@@ -21,7 +21,7 @@ fun demoClientCommand() = basicCommand("client", USAGE) {
   }
 
 
-  fun createWsClient(url: String = "http://localhost:8080/ws") = WsClient(
+  fun createWsClient(url: String = "http://localhost:8080/ws") = WsClientOld(
     shellContext.scope,
     url,
     cbor,
@@ -51,20 +51,20 @@ fun demoClientCommand() = basicCommand("client", USAGE) {
   when (cmd) {
     "start" -> {
       val url = args.getOrNull(1) ?: "http://localhost:8080/ws"
-      shellContext(WsClient) {
+      shellContext(WsClientOld) {
         createWsClient(url)
       }
     }
 
-    "stop" -> shellContextRemove(WsClient)
+    "stop" -> shellContextRemove(WsClientOld)
 
-    "exit" -> shellContext(WsClient).enqueueMessage(Exit).also {
+    "exit" -> shellContext(WsClientOld).enqueueMessage(Exit).also {
       info("exit received: $it")
     }
 
     "message" -> {
       val msg = args.getOrNull(1) ?: "Hello from WsClient"
-      shellContext(WsClient, ::createWsClient).enqueueMessage(ResultMessage(true, msg)).also {
+      shellContext(WsClientOld, ::createWsClient).enqueueMessage(ResultMessage(true, msg)).also {
         success("response to $msg -> $it")
       }
     }

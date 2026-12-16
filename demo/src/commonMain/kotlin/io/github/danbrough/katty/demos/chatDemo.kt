@@ -117,7 +117,7 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
           demo.bind(host, port) {
             try {
               for (msg in incoming) {
-                info("received: $msg from $remoteAddress")
+                info("received: $msg ")
               }
             } catch (e: Exception) {
               log.error { "bind session finished: $e" }

@@ -154,7 +154,7 @@ class TCPServer<T : Any>(
           val session = KattySession(
             incoming = incoming,
             outgoing = outgoing,
-            remoteAddress = remoteAddr,
+            //remoteAddress = remoteAddr,
             onClose = { cancel("Session closed by server") })
 
           _sessions.update { it + session }

@@ -70,7 +70,7 @@ internal suspend fun <T : Any> Socket.runKattySession(
     val session = KattySession(
       incoming = incoming,
       outgoing = outgoingChannel,
-      remoteAddress = remoteAddr,
+      //remoteAddress = remoteAddr,
       onClose = { cancel("Session closed") })
 
     onSessionReady?.invoke(session)

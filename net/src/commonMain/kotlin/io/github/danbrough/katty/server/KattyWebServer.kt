@@ -4,8 +4,6 @@ import io.github.danbrough.katty.KattySession
 import io.github.danbrough.katty.isSingleRun
 import io.github.danbrough.katty.kattyCommandContextDefault
 import io.github.danbrough.katty.messages.KattyMessage
-import io.ktor.network.sockets.InetSocketAddress
-import io.ktor.network.sockets.SocketAddress
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.application.serverConfig
@@ -17,7 +15,6 @@ import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.forwardedheaders.ForwardedHeaders
-import io.ktor.server.plugins.origin
 import io.ktor.server.routing.IgnoreTrailingSlash
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.WebSocketServerSession
@@ -149,41 +146,49 @@ open class KattyWebServer(
 
 
 fun Application.kattyDefaultModule(server: KattyWebServer) = routing {
-  if (server.wsPath != null) {
-    webSocket(server.wsPath) {
-      
-      val incomingChannel = Channel<KattyMessage>(
-        capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
-      )
-      val outgoingChannel = Channel<KattyMessage>(
-        capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
-      )
-      val point = call.request.origin // or call.request.local for direct socket IP
+  val wsPath = server.wsPath ?: run {
+    log.warn { "wsPath not set .. websockets support disabled" }
+    return@routing
+  }
 
-      // 1. Ktor SocketAddress (multiplatform)
-      val ktorSocketAddress: SocketAddress =
-        InetSocketAddress(point.remoteAddress, point.remotePort)
 
-      val protocol = KattySession(incomingChannel, outgoingChannel, ktorSocketAddress) {
-        cancel("Session closed")
-      }
-      launch {
-        incoming.consumeAsFlow().filterIsInstance<Frame.Binary>().collect {
-          incomingChannel.send(it.readKattyMessage(server.binaryFormat))
-        }
-      }
-      launch {
-        outgoingChannel.consumeAsFlow().collect {
-          sendKattyMessage(server.binaryFormat, it)
-        }
-      }
-      runCatching {
-        server.wsSession.invoke(protocol, this)
-      }.exceptionOrNull().also { err ->
-        if (err != null) log.error { "error in websocket: ${err.message}" }
+  log.trace { "kattyDefaultModule::setting up websocket at $wsPath" }
+  webSocket(wsPath) {
+
+    val incomingChannel = Channel<KattyMessage>(
+      capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
+    )
+    val outgoingChannel = Channel<KattyMessage>(
+      capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
+    )
+    //val point = call.request.origin // or call.request.local for direct socket IP
+
+    /*      // 1. Ktor SocketAddress (multiplatform)
+          val ktorSocketAddress: SocketAddress =
+            InetSocketAddress(point.remoteAddress, point.remotePort)*/
+
+
+    launch {
+      incoming.consumeAsFlow().filterIsInstance<Frame.Binary>().collect {
+        incomingChannel.send(it.readKattyMessage(server.binaryFormat))
       }
     }
+    launch {
+      outgoingChannel.consumeAsFlow().collect {
+        sendKattyMessage(server.binaryFormat, it)
+      }
+    }
+    runCatching {
+      val protocol = KattySession(incomingChannel, outgoingChannel) {
+        cancel("Session closed")
+      }
+
+      server.wsSession.invoke(protocol, this)
+    }.exceptionOrNull().also { err ->
+      if (err != null) log.error { "error in websocket: ${err.message}" }
+    }
   }
+
 }
 
 fun Frame.readKattyMessage(format: BinaryFormat): KattyMessage =

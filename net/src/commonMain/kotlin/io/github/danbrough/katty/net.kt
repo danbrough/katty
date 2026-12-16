@@ -10,7 +10,7 @@ val logNet = logger("KATTY_NET")
 open class KattySession<T>(
   val incoming: ReceiveChannel<T>,
   val outgoing: SendChannel<T>,
-  val remoteAddress: SocketAddress,
+  //val remoteAddress: SocketAddress,
   private val onClose: () -> Unit,
 ) {
   suspend inline fun send(msg: T) = outgoing.send(msg)
