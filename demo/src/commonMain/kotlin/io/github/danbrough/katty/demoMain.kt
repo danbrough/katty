@@ -5,6 +5,8 @@ import com.github.ajalt.mordant.rendering.TextColors
 import com.github.ajalt.mordant.rendering.TextStyles
 import io.github.danbrough.katty.command.BasicCommandHandler
 import io.github.danbrough.katty.config.registerConfigCommands
+import io.github.danbrough.katty.demos.ChatDemoCommand
+import io.github.danbrough.katty.demos.ChatWsDemoCommand
 import io.github.danbrough.katty.demos.ContextDemo
 import io.github.danbrough.katty.demos.DemoMarkDownCommand
 import io.github.danbrough.katty.demos.DemoMordantCommand
@@ -48,6 +50,7 @@ suspend fun demoMain(args: Array<String>, vararg extraCommands: Pair<String, Bas
 
   }
 
+
   commandHandler.registerCommands(*extraCommands)
 
   commandHandler.registerCommands(
@@ -58,7 +61,9 @@ suspend fun demoMain(args: Array<String>, vararg extraCommands: Pair<String, Bas
     mutableContextDemo(),
     demoClientCommand(),
     LaunchDemoCommand, SerializeDemoCommand,
-    "server" to demoServerCommand(),
+    demoServerCommand(),
+    ChatDemoCommand,
+    ChatWsDemoCommand,
     basicCommand("forever", "Command that runs forever") {
       var n = 0
       while (true) {

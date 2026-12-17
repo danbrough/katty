@@ -22,7 +22,7 @@ kotlin {
   androidNativeArm64()*/
 
   if (HostManager.hostIsMac) {
-    macosX64()
+    //macosX64()
     macosArm64()
   }
 
@@ -40,6 +40,8 @@ kotlin {
       "kotlin.concurrent.atomics.ExperimentalAtomicApi",
       "kotlinx.serialization.ExperimentalSerializationApi",
       "kotlin.time.ExperimentalTime",
+      "kotlinx.coroutines.ExperimentalCoroutinesApi",
+      "kotlinx.coroutines.DelicateCoroutinesApi",
       "kotlin.uuid.ExperimentalUuidApi",
     )
   }

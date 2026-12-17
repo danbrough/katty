@@ -1,16 +1,16 @@
 package io.github.danbrough.katty
 
-import io.github.danbrough.katty.client.WsClient
+import io.github.danbrough.katty.client.WsClientOld
+import io.github.danbrough.katty.messages.Exit
 import io.github.danbrough.katty.messages.KattyMessage
-import io.ktor.websocket.DefaultWebSocketSession
+import io.github.danbrough.katty.messages.ResultMessage
 import io.ktor.websocket.Frame
+import io.ktor.websocket.readBytes
 import io.ktor.websocket.readText
+import kotlinx.serialization.decodeFromByteArray
 
 private val log = logDemo
 
-
-suspend fun DefaultWebSocketSession.sendMessage(m: KattyMessage) =
-  send(Frame.Binary(fin = true, CborMessageCodec.encode(m)))
 
 private const val USAGE = "client [start|stop|message]"
 fun demoClientCommand() = basicCommand("client", USAGE) {
@@ -21,10 +21,10 @@ fun demoClientCommand() = basicCommand("client", USAGE) {
   }
 
 
-  fun createWsClient(url: String = "http://localhost:8080/ws") = WsClient(
+  fun createWsClient(url: String = "http://localhost:8080/ws") = WsClientOld(
     shellContext.scope,
     url,
-    codec = CborMessageCodec,
+    cbor,
   ) { wsClient ->
     for (frame in incoming) {
       info("received frame: $frame")
@@ -35,7 +35,7 @@ fun demoClientCommand() = basicCommand("client", USAGE) {
         }
 
         is Frame.Binary -> {
-          val msg = CborMessageCodec.decode<KattyMessage>(frame.data)
+          val msg = cbor.decodeFromByteArray<KattyMessage>(frame.readBytes())
           info("received msg: $msg")
           wsClient.onResponseReceived(msg)
         }
@@ -51,16 +51,22 @@ fun demoClientCommand() = basicCommand("client", USAGE) {
   when (cmd) {
     "start" -> {
       val url = args.getOrNull(1) ?: "http://localhost:8080/ws"
-      shellContext(WsClient) {
+      shellContext(WsClientOld) {
         createWsClient(url)
       }
     }
 
-    "stop" -> shellContextRemove(WsClient)
+    "stop" -> shellContextRemove(WsClientOld)
+
+    "exit" -> shellContext(WsClientOld).enqueueMessage(Exit).also {
+      info("exit received: $it")
+    }
 
     "message" -> {
       val msg = args.getOrNull(1) ?: "Hello from WsClient"
-      shellContext(WsClient, ::createWsClient).enqueueMessage(StringMessage(msg))
+      shellContext(WsClientOld, ::createWsClient).enqueueMessage(ResultMessage(true, msg)).also {
+        success("response to $msg -> $it")
+      }
     }
   }
 }

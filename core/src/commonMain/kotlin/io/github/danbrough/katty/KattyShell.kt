@@ -27,7 +27,7 @@ interface KattyShell {
 
 object KattyShellKey : CoroutineContext.Key<AbstractKattyShell>
 
-suspend fun kattyShellOrNull(): KattyShell? = shellContext(KattyShellKey)
+suspend fun kattyShellOrNull(): KattyShell? = shellContextOrNull()?.get(KattyShellKey)
 suspend fun kattyShell(): KattyShell = kattyShellOrNull() ?: error("No KattyShell in context")
 
 abstract class AbstractKattyShell : KattyShell, CoroutineContext.Element {

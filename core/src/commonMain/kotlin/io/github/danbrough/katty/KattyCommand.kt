@@ -18,7 +18,7 @@ suspend fun kattyCommandContextDefaultOrNull(): BasicCommandContext? =
 
 
 suspend inline fun <T> kattyCommandContext(): KattyCommandContext<T> =
-  kattyCommandContextOrNull<T>() ?: KattyError.errorMissingContext(KattyCommandContext)
+  kattyCommandContextOrNull() ?: KattyError.errorMissingContext(KattyCommandContext)
 
 @Suppress("UNCHECKED_CAST")
 suspend inline fun <T> kattyCommandContextOrNull(): KattyCommandContext<T>? =

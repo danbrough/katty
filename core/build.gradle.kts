@@ -35,6 +35,7 @@ kotlin {
   sourceSets {
     commonMain {
       dependencies {
+        implementation(libs.klog)
         implementation(libs.kotlinx.coroutines.core)
         implementation(libs.kotlinx.io.core)
         implementation(libs.kotlinx.serialization.core)

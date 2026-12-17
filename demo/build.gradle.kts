@@ -15,17 +15,14 @@ kotlin {
   sourceSets {
     commonMain {
       dependencies {
+        implementation(libs.klog)
         implementation(projects.shell)
-        implementation(projects.server)
-        implementation(projects.client)
-        implementation(projects.codec)
+        implementation(projects.net)
         implementation(libs.ktor.client.cio)
-
         implementation(libs.kotlinx.datetime)
         implementation(libs.kotlinx.io.core)
         implementation(libs.ktoml.core)
         implementation(libs.kotlinx.coroutines.core)
-        implementation(libs.klog)
         implementation(libs.mordant.markdown)
         implementation(libs.kotlinx.serialization.cbor)
         implementation(libs.kotlinx.serialization.json)
