@@ -25,11 +25,17 @@ import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readBytes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.BinaryFormat
 import kotlinx.serialization.decodeFromByteArray
@@ -63,12 +69,12 @@ open class KattyWebServer(
   var engineFactory: ApplicationEngineFactory<*, *> = CIO
   var engineConfiguration: ApplicationEngine.Configuration.() -> Unit = {}
 
-  protected var kattyModule: suspend Application.() -> Unit =
-    { kattyDefaultModule(this@KattyWebServer) }
+  protected var kattyModule: suspend Application.() -> Unit = { kattyDefaultModule(this) }
 
   private lateinit var engine: EmbeddedServer<*, *>
 
-
+  private val _sessions = MutableStateFlow<Set<KattySession<KattyMessage>>>(emptySet())
+  val sessions: StateFlow<Set<KattySession<KattyMessage>>> = _sessions.asStateFlow()
   var wsSession: suspend KattySession<KattyMessage>.(DefaultWebSocketSession) -> Unit = {
     for (msg in incoming) {
       log.info { "read: $msg" }
@@ -141,55 +147,67 @@ open class KattyWebServer(
   override fun close() {
     log.info { "KattyWebServer::close() .. stopping engine .." }
     if (::engine.isInitialized) engine.stop()
+    _sessions.value = emptySet()
+  }
+
+  fun kattyDefaultModule(application: Application) = application.run {
+    routing {
+      val path = wsPath ?: run {
+        log.warn { "wsPath not set .. websockets support disabled" }
+        return@routing
+      }
+
+
+      log.trace { "kattyDefaultModule::setting up websocket at $path" }
+      webSocket(path) {
+
+        val incomingChannel = Channel<KattyMessage>(
+          capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
+        )
+        val outgoingChannel = Channel<KattyMessage>(
+          capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
+        )
+
+        val session = KattySession(incomingChannel, outgoingChannel) {
+          cancel("Session closed")
+        }
+
+        _sessions.update { it + session }
+
+        //val point = call.request.origin // or call.request.local for direct socket IP
+
+        /*      // 1. Ktor SocketAddress (multiplatform)
+              val ktorSocketAddress: SocketAddress =
+                InetSocketAddress(point.remoteAddress, point.remotePort)*/
+
+
+        launch {
+          incoming.consumeAsFlow().filterIsInstance<Frame.Binary>().collect {
+            incomingChannel.send(it.readKattyMessage(binaryFormat))
+          }
+        }
+        launch {
+          outgoingChannel.consumeAsFlow().collect {
+            sendKattyMessage(binaryFormat, it)
+          }
+        }
+        try {
+          wsSession.invoke(session, this)
+        } catch (err: Exception) {
+          if (err is CancellationException) {
+            ensureActive()
+          }
+          log.error { "error in websocket: ${err.message}" }
+        } finally {
+          incomingChannel.close()
+          outgoingChannel.close()
+          _sessions.update { it - session }
+        }
+      }
+    }
   }
 }
 
-
-fun Application.kattyDefaultModule(server: KattyWebServer) = routing {
-  val wsPath = server.wsPath ?: run {
-    log.warn { "wsPath not set .. websockets support disabled" }
-    return@routing
-  }
-
-
-  log.trace { "kattyDefaultModule::setting up websocket at $wsPath" }
-  webSocket(wsPath) {
-
-    val incomingChannel = Channel<KattyMessage>(
-      capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
-    )
-    val outgoingChannel = Channel<KattyMessage>(
-      capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
-    )
-    //val point = call.request.origin // or call.request.local for direct socket IP
-
-    /*      // 1. Ktor SocketAddress (multiplatform)
-          val ktorSocketAddress: SocketAddress =
-            InetSocketAddress(point.remoteAddress, point.remotePort)*/
-
-
-    launch {
-      incoming.consumeAsFlow().filterIsInstance<Frame.Binary>().collect {
-        incomingChannel.send(it.readKattyMessage(server.binaryFormat))
-      }
-    }
-    launch {
-      outgoingChannel.consumeAsFlow().collect {
-        sendKattyMessage(server.binaryFormat, it)
-      }
-    }
-    runCatching {
-      val protocol = KattySession(incomingChannel, outgoingChannel) {
-        cancel("Session closed")
-      }
-
-      server.wsSession.invoke(protocol, this)
-    }.exceptionOrNull().also { err ->
-      if (err != null) log.error { "error in websocket: ${err.message}" }
-    }
-  }
-
-}
 
 fun Frame.readKattyMessage(format: BinaryFormat): KattyMessage =
   format.decodeFromByteArray<KattyMessage>((this as Frame.Binary).readBytes())

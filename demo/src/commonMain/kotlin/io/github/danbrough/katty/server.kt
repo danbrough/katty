@@ -1,7 +1,6 @@
 package io.github.danbrough.katty
 
 import io.github.danbrough.katty.server.KattyWebServer
-import io.github.danbrough.katty.server.kattyDefaultModule
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
@@ -38,7 +37,7 @@ fun demoServerCommand() = shellContextCommand("server", KattyWebServer, "server 
         }
       }
 
-      kattyDefaultModule(this@KattyWebServer)
+      kattyDefaultModule(this)
     }
   }.apply {
     start()

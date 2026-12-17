@@ -10,7 +10,6 @@ import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.ResultMessage
 import io.github.danbrough.katty.messages.toCodec
 import io.github.danbrough.katty.server.KattyWebServer
-import io.github.danbrough.katty.server.kattyDefaultModule
 import io.github.danbrough.katty.shellContext
 import io.github.danbrough.katty.shellContextScope
 import io.ktor.server.response.respondText
@@ -70,7 +69,7 @@ class ChatDemoWs(override val key: CoroutineContext.Key<*> = ChatDemoWs) : Corou
             }
           }
         }
-        kattyDefaultModule(this@KattyWebServer)
+        kattyDefaultModule(this)
       }
 
 

@@ -141,8 +141,8 @@ class TCPServer<T : Any>(
   private suspend fun handleClient(
     socket: Socket, onClientConnected: suspend KattySession<T>.() -> Unit
   ) {
-    val remoteAddr = socket.remoteAddress
-    log.info { "Client connected: $remoteAddr" }
+    val remoteAddress = socket.remoteAddress
+    log.info { "Client connected: $remoteAddress" }
 
     try {
       socket.use { clientSocket ->
@@ -171,7 +171,7 @@ class TCPServer<T : Any>(
                 // so we wrap awaitContent(4) with withTimeout to detect silent client drops.
                 val hasHeader = withTimeoutOrNull(readTimeoutMs) {
                   reader.awaitContent(4)
-                } ?: error("Client $remoteAddr read timed out after ${readTimeoutMs}ms")
+                } ?: error("Client $remoteAddress read timed out after ${readTimeoutMs}ms")
 
                 if (!hasHeader) break // Clean EOF
                 val len = reader.readInt()
@@ -180,7 +180,7 @@ class TCPServer<T : Any>(
                 val bytes = reader.readByteArray(len)
                 incoming.send(binaryCodec.decode(bytes))
               }
-              cancel("Client $remoteAddr closed connection")
+              cancel("Client $remoteAddress closed connection")
             }
 
             // 2. Writer: drains this client's outgoing channel
@@ -223,7 +223,7 @@ class TCPServer<T : Any>(
       if (err is CancellationException) {
         currentCoroutineContext().ensureActive()
       } else {
-        log.info { "Client $remoteAddr disconnected with error: ${err.message}" }
+        log.info { "Client $remoteAddress disconnected with error: ${err.message}" }
       }
     }
   }
