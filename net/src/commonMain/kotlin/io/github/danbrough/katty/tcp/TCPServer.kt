@@ -89,9 +89,7 @@ class TCPServer<T : Any>(
   suspend fun broadcast(msg: T) {
     for (session in _sessions.value) {
       runCatching { session.send(msg) }.onFailure {
-        if (it is CancellationException) {
-          currentCoroutineContext().ensureActive()
-        }
+        currentCoroutineContext().ensureActive()
       }
     }
   }
@@ -152,8 +150,7 @@ class TCPServer<T : Any>(
           val writeMutex = Mutex()
 
           val session = KattySession(
-            incoming = incoming,
-            outgoing = outgoing,
+            incoming = incoming, outgoing = outgoing,
             //remoteAddress = remoteAddr,
             onClose = { cancel("Session closed by server") })
 

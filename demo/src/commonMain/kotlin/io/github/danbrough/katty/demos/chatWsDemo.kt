@@ -15,8 +15,6 @@ import io.github.danbrough.katty.shellContextScope
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.coroutines.CoroutineContext
@@ -53,37 +51,52 @@ class ChatDemoWs(override val key: CoroutineContext.Key<*> = ChatDemoWs) : Corou
       server = null
     }
 
+
     server = KattyWebServer(cbor) {
       this.bindAddress = host
       this.port = port
+
       kattyModule {
         routing {
           get("/") {
             call.respondText {
               """
-                        The time is ${
-                Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-              }
+                The time is ${Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())}
 
-                      """.trimIndent()
+              """.trimIndent()
             }
           }
         }
         kattyDefaultModule(this)
       }
 
-
     }.also {
       it.start()
     }
 
-    currentCoroutineContext()[Job]?.join()
+
+    //currentCoroutineContext()[Job]?.join()
   }
+
+  fun stop() {
+    client?.close() ?: server?.close()
+  }
+
 
   suspend fun send(message: String) {
     client?.also { chatClient ->
+      val msg = ResultMessage(true, message)
+      log.trace { "ChatWsDemo::sending ... $msg" }
       chatClient.send(ResultMessage(true, message))
-    } ?: error("ChatDemoWs::client not connected")
+      log.trace { "ChatWsDemo::queued $msg" }
+      return
+    }
+
+    if (server != null) {
+      server?.sessions?.value?.forEach {
+        it.outgoing.send(ResultMessage(true, "SERVER SAYS:$message"))
+      }
+    } else log.warn { "neither client nor server connected" }
   }
 
   override fun close() {
@@ -103,7 +116,7 @@ class ChatDemoWs(override val key: CoroutineContext.Key<*> = ChatDemoWs) : Corou
 val ChatWsDemoCommand = "chatws" to object : BasicCommand(
   "chatws ( bind | connect (host port)  | send [text])"
 ) {
-
+  private var count = 1
   override suspend fun invoke(context: KattyCommandContext<List<String>>) = context.run {
 
     val action = input.getOrNull(1) ?: error("No action specified")
@@ -127,13 +140,18 @@ val ChatWsDemoCommand = "chatws" to object : BasicCommand(
       }
 
       "send" -> {
+        if (demo.client?.isConnected != true) {
+          warn("not connected")
+        }
         val message = input.getOrNull(2) ?: "The date is ${
           Clock.System.now().toLocalDateTime(
             TimeZone.currentSystemDefault()
           )
-        }"
+        }: count: ${count++}"
         demo.send(message)
       }
+
+      "stop" -> demo.stop()
     }
   }
 

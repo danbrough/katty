@@ -81,7 +81,6 @@ class WsClient<T : Any>(
             _state.value = ConnectionState.Connected
             runClientSession(this, onSession)
           }
-          log.info { "httpClient.websocket returned" }
 
           log.info { "WsClient $wsUrl session finished, reconnecting..." }
           _state.value = ConnectionState.Reconnecting(null)
@@ -111,6 +110,7 @@ class WsClient<T : Any>(
           val msg = pendingRetry ?: outboundQueue.receive()
           pendingRetry = msg // Mark in-flight before writing
           send(Frame.Binary(fin = true, data = binaryCodec.encode(msg)))
+          log.trace { "WsClient::sent $msg" }
           pendingRetry = null // Successfully flushed to OS socket
         }
       } catch (e: Throwable) {

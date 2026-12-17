@@ -28,6 +28,12 @@ interface BinaryCodec<T> {
   fun decode(bytes: ByteArray): T
 }
 
+object PlainTextCodec : BinaryCodec<String> {
+  override fun encode(o: String): ByteArray = o.encodeToByteArray()
+
+  override fun decode(bytes: ByteArray): String = decode(bytes)
+}
+
 inline fun <reified T> BinaryFormat.toCodec(): BinaryCodec<T> = object : BinaryCodec<T> {
   override fun encode(o: T): ByteArray = encodeToByteArray(o)
 

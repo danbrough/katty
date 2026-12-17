@@ -33,6 +33,7 @@ agp = "9.5.3"
 ##⬆= "9.6.0-alpha08"
 ##⬆= "9.6.0-alpha09"
 ##⬆= "9.6.0-rc01"
+##⬆= "9.7.0-alpha01"
 
 # https://github.com/Kotlin/dokka
 dokka = "2.3.1"
@@ -53,9 +54,9 @@ kotlinx-serialization = "1.13.0"
 kotlinx-coroutines = "1.11.0"
 klog = "0.1.12"
 kotlincrypto = "0.8.0"
-ktor = "3.6.2"
+ktor = "3.6.3"
 
-logback = "1.6.8"
+logback = "1.6.9"
 
 [libraries]
 

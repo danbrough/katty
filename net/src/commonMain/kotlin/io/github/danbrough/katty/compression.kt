@@ -73,8 +73,7 @@ class CompressedBinaryFormat(
 
   override fun <T> decodeFromByteArray(
     deserializer: DeserializationStrategy<T>, bytes: ByteArray
-  ): T = format.decodeFromByteArray<T>(deserializer, decompress(bytes))
-
+  ): T = format.decodeFromByteArray(deserializer, decompress(bytes))
 
   override val serializersModule: SerializersModule = format.serializersModule
 
