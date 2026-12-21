@@ -4,7 +4,10 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.UserHashedTableAuth
+import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.basic
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.Routing
 import org.kotlincrypto.hash.sha2.SHA256
 
 val sha256DigestFunction: (String) -> ByteArray = {
@@ -22,8 +25,7 @@ fun Application.kattyBasicAuth(
 ) {
 
   val hashedUserTable = UserHashedTableAuth(
-    table = users.mapValues { digestFunction(it.value) },
-    digester = digestFunction
+    table = users.mapValues { digestFunction(it.value) }, digester = digestFunction
   )
 
   install(Authentication) {
@@ -35,3 +37,9 @@ fun Application.kattyBasicAuth(
     }
   }
 }
+
+fun Routing.kattyAuthenticate(
+  vararg configurations: String? = arrayOf(DEFAULT_BASIC_AUTH_NAME),
+  block: Route.() -> Unit
+) =
+  authenticate(*configurations, build = block)

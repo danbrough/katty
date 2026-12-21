@@ -59,7 +59,6 @@ suspend fun demoMain(args: Array<String>, vararg extraCommands: Pair<String, Bas
     "themeDemo" to DemoThemeCommand,
     scopeDemo, ContextDemo,
     mutableContextDemo(),
-    demoClientCommand(),
     LaunchDemoCommand, SerializeDemoCommand,
     demoServerCommand(),
     ChatDemoCommand,

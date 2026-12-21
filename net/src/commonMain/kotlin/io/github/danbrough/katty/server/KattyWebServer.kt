@@ -154,7 +154,10 @@ open class KattyWebServer<T>(
   }
 }
 
-fun <T> Application.wsHandler(server: KattyWebServer<T>) {
+fun <T> Application.wsHandler(
+  server: KattyWebServer<T>,
+  sessionHandler: suspend KattySession<T>.(DefaultWebSocketSession) -> Unit = server.wsSession
+) {
   routing {
     val path = server.wsPath ?: run {
       log.warn { "wsPath not set .. websockets support disabled" }
@@ -191,7 +194,7 @@ fun <T> Application.wsHandler(server: KattyWebServer<T>) {
       }
 
       try {
-        server.wsSession.invoke(session, this)
+        session.sessionHandler(this)
       } catch (err: Exception) {
         if (err is CancellationException) {
           ensureActive()
