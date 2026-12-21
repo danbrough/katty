@@ -3,6 +3,7 @@ package io.github.danbrough.katty
 import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.toCodec
 import io.github.danbrough.katty.server.KattyWebServer
+import io.github.danbrough.katty.server.wsHandler
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
@@ -39,7 +40,7 @@ fun demoServerCommand() = shellContextCommand("server", KattyWebServer, "server 
         }
       }
 
-      server.defaultWsModule(this)
+      wsHandler(this@KattyWebServer)
     }
   }.apply {
     start()

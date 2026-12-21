@@ -10,13 +10,12 @@ import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.ResultMessage
 import io.github.danbrough.katty.messages.toCodec
 import io.github.danbrough.katty.server.KattyWebServer
-import io.github.danbrough.katty.server.defaultWsModule
+import io.github.danbrough.katty.server.wsHandler
 import io.github.danbrough.katty.shellContext
 import io.github.danbrough.katty.shellContextScope
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlin.coroutines.CoroutineContext
@@ -56,13 +55,14 @@ class ChatDemoWs(override val key: CoroutineContext.Key<*> = ChatDemoWs) : Corou
 
     server = KattyWebServer(cbor.toCodec<KattyMessage>()) {
 
-
       this.bindAddress = host
       this.port = port
 
       kattyModule {
         routing {
+          log.trace { "setting up routing ..." }
           get("/") {
+            log.trace { "get /" }
             call.respondText {
               """
                 The time is ${
@@ -74,21 +74,18 @@ class ChatDemoWs(override val key: CoroutineContext.Key<*> = ChatDemoWs) : Corou
           }
         }
 
-        defaultWsModule(this@KattyWebServer)
+        wsHandler(this@KattyWebServer)
       }
 
     }.also {
       it.start()
     }
 
-
-    //currentCoroutineContext()[Job]?.join()
   }
 
   fun stop() {
     client?.close() ?: server?.close()
   }
-
 
   suspend fun send(message: String) {
     client?.also { chatClient ->
@@ -151,9 +148,7 @@ val ChatWsDemoCommand = "chatws" to object : BasicCommand(
           warn("not connected")
         }
         val message = input.getOrNull(2) ?: "The date is ${
-          Clock.System.now().toLocalDateTime(
-            TimeZone.currentSystemDefault()
-          )
+          Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         }: count: ${count++}"
         demo.send(message)
       }

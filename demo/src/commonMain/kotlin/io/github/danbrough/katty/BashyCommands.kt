@@ -4,7 +4,7 @@ import com.github.ajalt.mordant.rendering.TextColors
 import io.github.danbrough.katty.Bashy.Theme.normal
 import io.github.danbrough.katty.command.BasicCommandHandler
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.format
 import kotlinx.datetime.format.DayOfWeekNames
 import kotlinx.datetime.format.MonthNames
@@ -81,7 +81,7 @@ object Bashy {
     }
 
     override suspend fun invoke(context: BasicCommandContext) {
-      val tz = TimeZone.currentSystemDefault()
+      val tz = TimeZoneContext.System.currentTimeZone()
       val dateTime = Clock.System.now().toLocalDateTime(tz)
       println(normal(dateTime.format(format) + " ${tz.id}"))
     }

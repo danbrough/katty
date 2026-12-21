@@ -15,7 +15,7 @@ import io.github.danbrough.katty.tcp.TCPClient
 import io.github.danbrough.katty.tcp.TCPServer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
@@ -92,7 +92,6 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
     val demo = shellContext(ChatDemo)
     context.run {
       val action = input.getOrNull(1) ?: error("no action specified")
-      //val socket: KattySocket = shellContext(SocketKey)
       val host = input.getOrNull(2) ?: "localhost"
       val port = input.getOrNull(3)?.toInt() ?: 8888
       info("chat: action:$action")
@@ -128,7 +127,7 @@ val ChatDemoCommand = "chat" to object : BasicCommand(
         "send" -> {
           val message = input.getOrNull(2) ?: "Hello from here at ${
             Clock.System.now().toLocalDateTime(
-              TimeZone.currentSystemDefault()
+              TimeZoneContext.System.currentTimeZone()
             )
           }"
 

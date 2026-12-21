@@ -13,7 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.io.SystemLineSeparator
 import kotlin.coroutines.CoroutineContext
@@ -39,7 +39,9 @@ class SimpleTerminal(val args: List<String>) : CoroutineContext.Element {
 
   val commands = mapOf<String, SimpleCommand>(
     "date" to {
-      println(Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).toString())
+      println(
+        Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).toString()
+      )
     },
     "test" to { test(cmdScope, it) },
     "message" to { message(cmdScope, it) },

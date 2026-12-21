@@ -67,7 +67,7 @@ open class KattyWebServer<T>(
   var engineConfiguration: ApplicationEngine.Configuration.() -> Unit = {}
 
   protected var kattyModule: suspend Application.(KattyWebServer<T>) -> Unit =
-    Application::defaultWsModule
+    Application::wsHandler
 
   private lateinit var engine: EmbeddedServer<*, *>
 
@@ -142,7 +142,9 @@ open class KattyWebServer<T>(
       }
     }
 
-    this.defaultWsModule(this@KattyWebServer)
+
+    kattyModule.invoke(this, this@KattyWebServer)
+
   }
 
   override fun close() {
@@ -152,20 +154,20 @@ open class KattyWebServer<T>(
   }
 }
 
-fun <T> Application.defaultWsModule(server: KattyWebServer<T>) {
+fun <T> Application.wsHandler(server: KattyWebServer<T>) {
   routing {
     val path = server.wsPath ?: run {
       log.warn { "wsPath not set .. websockets support disabled" }
       return@routing
     }
 
-
-    log.trace { "kattyDefaultModule::setting up websocket at $path" }
+    log.trace { "defaultWsModule::setting up websocket at $path" }
     webSocket(path) {
 
       val incomingChannel = Channel<T>(
         capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
       )
+
       val outgoingChannel = Channel<T>(
         capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
       )
@@ -176,24 +178,18 @@ fun <T> Application.defaultWsModule(server: KattyWebServer<T>) {
 
       server.sessionAdd(session)
 
-      //val point = call.request.origin // or call.request.local for direct socket IP
-
-      /*      // 1. Ktor SocketAddress (multiplatform)
-            val ktorSocketAddress: SocketAddress =
-              InetSocketAddress(point.remoteAddress, point.remotePort)*/
-
-
       launch {
         incoming.consumeAsFlow().filterIsInstance<Frame.Binary>().collect {
           incomingChannel.send(it.readMessage(server.binaryCodec))
         }
       }
+
       launch {
         outgoingChannel.consumeAsFlow().collect {
           sendMessage(server.binaryCodec, it)
-
         }
       }
+
       try {
         server.wsSession.invoke(session, this)
       } catch (err: Exception) {
@@ -210,11 +206,7 @@ fun <T> Application.defaultWsModule(server: KattyWebServer<T>) {
   }
 }
 
+fun <T> Frame.Binary.readMessage(codec: BinaryCodec<T>): T = codec.decode(readBytes())
 
-fun <T> Frame.Binary.readMessage(codec: BinaryCodec<T>): T =
-  codec.decode(readBytes())
-
-
-suspend fun <T> WebSocketServerSession.sendMessage(
-  codec: BinaryCodec<T>, message: T
-) = send(Frame.Binary(fin = true, codec.encode(message)))
+suspend fun <T> WebSocketServerSession.sendMessage(codec: BinaryCodec<T>, message: T) =
+  send(Frame.Binary(fin = true, codec.encode(message)))
