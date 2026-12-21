@@ -4,7 +4,7 @@ import io.github.danbrough.katty.BasicCommand
 import io.github.danbrough.katty.KattyCommandContext
 import io.github.danbrough.katty.KattySession
 import io.github.danbrough.katty.cbor
-import io.github.danbrough.katty.http.WsClient
+import io.github.danbrough.katty.client.WsClient
 import io.github.danbrough.katty.logDemo
 import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.ResultMessage
