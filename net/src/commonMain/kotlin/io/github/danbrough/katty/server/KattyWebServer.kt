@@ -66,14 +66,16 @@ open class KattyWebServer<T>(
   var engineFactory: ApplicationEngineFactory<*, *> = CIO
   var engineConfiguration: ApplicationEngine.Configuration.() -> Unit = {}
 
-  protected var kattyModule: suspend Application.(KattyWebServer<T>) -> Unit = { server ->
-    server.defaultWsModule(this)
-  }
+  protected var kattyModule: suspend Application.(KattyWebServer<T>) -> Unit =
+    Application::defaultWsModule
 
   private lateinit var engine: EmbeddedServer<*, *>
 
   private val _sessions = MutableStateFlow<Set<KattySession<T>>>(emptySet())
   val sessions: StateFlow<Set<KattySession<T>>> = _sessions.asStateFlow()
+
+  suspend fun sessionAdd(session: KattySession<T>) = _sessions.update { it + session }
+  suspend fun sessionRemove(session: KattySession<T>) = _sessions.update { it - session }
   var wsSession: suspend KattySession<T>.(DefaultWebSocketSession) -> Unit = {
     for (msg in incoming) {
       log.info { "read: $msg" }
@@ -140,7 +142,7 @@ open class KattyWebServer<T>(
       }
     }
 
-    defaultWsModule(this)
+    this.defaultWsModule(this@KattyWebServer)
   }
 
   override fun close() {
@@ -148,62 +150,61 @@ open class KattyWebServer<T>(
     if (::engine.isInitialized) engine.stop()
     _sessions.value = emptySet()
   }
+}
+
+fun <T> Application.defaultWsModule(server: KattyWebServer<T>) {
+  routing {
+    val path = server.wsPath ?: run {
+      log.warn { "wsPath not set .. websockets support disabled" }
+      return@routing
+    }
 
 
-  fun defaultWsModule(application: Application) = application.run {
-    routing {
-      val path = wsPath ?: run {
-        log.warn { "wsPath not set .. websockets support disabled" }
-        return@routing
+    log.trace { "kattyDefaultModule::setting up websocket at $path" }
+    webSocket(path) {
+
+      val incomingChannel = Channel<T>(
+        capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
+      )
+      val outgoingChannel = Channel<T>(
+        capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
+      )
+
+      val session = KattySession(incomingChannel, outgoingChannel) {
+        cancel("Session closed")
       }
 
+      server.sessionAdd(session)
 
-      log.trace { "kattyDefaultModule::setting up websocket at $path" }
-      webSocket(path) {
+      //val point = call.request.origin // or call.request.local for direct socket IP
 
-        val incomingChannel = Channel<T>(
-          capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
-        )
-        val outgoingChannel = Channel<T>(
-          capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
-        )
+      /*      // 1. Ktor SocketAddress (multiplatform)
+            val ktorSocketAddress: SocketAddress =
+              InetSocketAddress(point.remoteAddress, point.remotePort)*/
 
-        val session = KattySession(incomingChannel, outgoingChannel) {
-          cancel("Session closed")
+
+      launch {
+        incoming.consumeAsFlow().filterIsInstance<Frame.Binary>().collect {
+          incomingChannel.send(it.readMessage(server.binaryCodec))
         }
+      }
+      launch {
+        outgoingChannel.consumeAsFlow().collect {
+          sendMessage(server.binaryCodec, it)
 
-        _sessions.update { it + session }
-
-        //val point = call.request.origin // or call.request.local for direct socket IP
-
-        /*      // 1. Ktor SocketAddress (multiplatform)
-              val ktorSocketAddress: SocketAddress =
-                InetSocketAddress(point.remoteAddress, point.remotePort)*/
-
-
-        launch {
-          incoming.consumeAsFlow().filterIsInstance<Frame.Binary>().collect {
-            incomingChannel.send(it.readMessage(binaryCodec))
-          }
         }
-        launch {
-          outgoingChannel.consumeAsFlow().collect {
-            sendMessage(binaryCodec, it)
-
-          }
+      }
+      try {
+        server.wsSession.invoke(session, this)
+      } catch (err: Exception) {
+        if (err is CancellationException) {
+          ensureActive()
         }
-        try {
-          wsSession.invoke(session, this)
-        } catch (err: Exception) {
-          if (err is CancellationException) {
-            ensureActive()
-          }
-          log.error { "error in websocket: ${err.message}" }
-        } finally {
-          incomingChannel.close()
-          outgoingChannel.close()
-          _sessions.update { it - session }
-        }
+        log.error { "error in websocket: ${err.message}" }
+      } finally {
+        incomingChannel.close()
+        outgoingChannel.close()
+        server.sessionRemove(session)
       }
     }
   }

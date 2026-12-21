@@ -8,7 +8,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 
@@ -27,7 +27,7 @@ fun demoServerCommand() = shellContextCommand("server", KattyWebServer, "server 
           call.respondText {
             """
             Welcome to the demo server at ${
-              Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+              Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone())
             }
             thread: ${KattyUtils.threadName()} coroutineName: ${currentCoroutineContext()[CoroutineName]}
             shellContext: ${shellContextOrNull()}

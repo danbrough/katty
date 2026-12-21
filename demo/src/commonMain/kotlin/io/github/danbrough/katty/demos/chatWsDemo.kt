@@ -10,6 +10,7 @@ import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.ResultMessage
 import io.github.danbrough.katty.messages.toCodec
 import io.github.danbrough.katty.server.KattyWebServer
+import io.github.danbrough.katty.server.defaultWsModule
 import io.github.danbrough.katty.shellContext
 import io.github.danbrough.katty.shellContextScope
 import io.ktor.server.response.respondText
@@ -59,7 +60,7 @@ class ChatDemoWs(override val key: CoroutineContext.Key<*> = ChatDemoWs) : Corou
       this.bindAddress = host
       this.port = port
 
-      kattyModule { server ->
+      kattyModule {
         routing {
           get("/") {
             call.respondText {
@@ -72,7 +73,8 @@ class ChatDemoWs(override val key: CoroutineContext.Key<*> = ChatDemoWs) : Corou
             }
           }
         }
-        server.defaultWsModule(this)
+
+        defaultWsModule(this@KattyWebServer)
       }
 
     }.also {
