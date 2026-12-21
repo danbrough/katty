@@ -1,5 +1,7 @@
 package io.github.danbrough.katty
 
+import io.github.danbrough.katty.messages.KattyMessage
+import io.github.danbrough.katty.messages.toCodec
 import io.github.danbrough.katty.server.KattyWebServer
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
@@ -18,8 +20,8 @@ fun demoServerCommand() = shellContextCommand("server", KattyWebServer, "server 
   log.warn { "KattyServer::commandContext: $cmdContext" }
 
 
-  KattyWebServer(cbor) {
-    kattyModule {
+  KattyWebServer<KattyMessage>(cbor.toCodec()) {
+    kattyModule { server ->
       routing {
         get("/") {
           call.respondText {
@@ -37,7 +39,7 @@ fun demoServerCommand() = shellContextCommand("server", KattyWebServer, "server 
         }
       }
 
-      kattyDefaultModule(this)
+      server.defaultWsModule(this)
     }
   }.apply {
     start()

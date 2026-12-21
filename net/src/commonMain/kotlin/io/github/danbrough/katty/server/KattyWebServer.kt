@@ -3,7 +3,7 @@ package io.github.danbrough.katty.server
 import io.github.danbrough.katty.KattySession
 import io.github.danbrough.katty.isSingleRun
 import io.github.danbrough.katty.kattyCommandContextDefault
-import io.github.danbrough.katty.messages.KattyMessage
+import io.github.danbrough.katty.messages.BinaryCodec
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.application.serverConfig
@@ -37,28 +37,25 @@ import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.BinaryFormat
-import kotlinx.serialization.decodeFromByteArray
-import kotlinx.serialization.encodeToByteArray
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
 
 private val log = logServer
 
 
-open class KattyWebServer(
-  val binaryFormat: BinaryFormat, override val key: CoroutineContext.Key<*> = KattyWebServer
+open class KattyWebServer<T>(
+  val binaryCodec: BinaryCodec<T>, override val key: CoroutineContext.Key<*> = KattyWebServer
 ) : CoroutineContext.Element, AutoCloseable {
 
-  companion object : CoroutineContext.Key<KattyWebServer> {
+  companion object : CoroutineContext.Key<KattyWebServer<*>> {
     const val DEFAULT_WEBSOCKET_PATH = "/ws"
     const val DEFAULT_WEBSERVER_PORT = 8080
 
-    operator fun invoke(
-      binaryFormat: BinaryFormat,
+    operator fun <T> invoke(
+      binaryCodec: BinaryCodec<T>,
       key: CoroutineContext.Key<*> = KattyWebServer,
-      config: KattyWebServer.() -> Unit
-    ): KattyWebServer = KattyWebServer(binaryFormat, key).apply(config)
+      config: KattyWebServer<T>.() -> Unit
+    ): KattyWebServer<T> = KattyWebServer(binaryCodec, key).apply(config)
   }
 
 
@@ -69,23 +66,25 @@ open class KattyWebServer(
   var engineFactory: ApplicationEngineFactory<*, *> = CIO
   var engineConfiguration: ApplicationEngine.Configuration.() -> Unit = {}
 
-  protected var kattyModule: suspend Application.() -> Unit = { kattyDefaultModule(this) }
+  protected var kattyModule: suspend Application.(KattyWebServer<T>) -> Unit = { server ->
+    server.defaultWsModule(this)
+  }
 
   private lateinit var engine: EmbeddedServer<*, *>
 
-  private val _sessions = MutableStateFlow<Set<KattySession<KattyMessage>>>(emptySet())
-  val sessions: StateFlow<Set<KattySession<KattyMessage>>> = _sessions.asStateFlow()
-  var wsSession: suspend KattySession<KattyMessage>.(DefaultWebSocketSession) -> Unit = {
+  private val _sessions = MutableStateFlow<Set<KattySession<T>>>(emptySet())
+  val sessions: StateFlow<Set<KattySession<T>>> = _sessions.asStateFlow()
+  var wsSession: suspend KattySession<T>.(DefaultWebSocketSession) -> Unit = {
     for (msg in incoming) {
       log.info { "read: $msg" }
     }
   }
 
-  fun wsSession(block: suspend KattySession<KattyMessage>.(DefaultWebSocketSession) -> Unit) {
+  fun wsSession(block: suspend KattySession<T>.(DefaultWebSocketSession) -> Unit) {
     this.wsSession = block
   }
 
-  open fun kattyModule(block: suspend Application.() -> Unit) {
+  open fun kattyModule(block: suspend Application.(KattyWebServer<T>) -> Unit) {
     kattyModule = block
   }
 
@@ -141,7 +140,7 @@ open class KattyWebServer(
       }
     }
 
-    kattyModule()
+    defaultWsModule(this)
   }
 
   override fun close() {
@@ -150,7 +149,8 @@ open class KattyWebServer(
     _sessions.value = emptySet()
   }
 
-  fun kattyDefaultModule(application: Application) = application.run {
+
+  fun defaultWsModule(application: Application) = application.run {
     routing {
       val path = wsPath ?: run {
         log.warn { "wsPath not set .. websockets support disabled" }
@@ -161,10 +161,10 @@ open class KattyWebServer(
       log.trace { "kattyDefaultModule::setting up websocket at $path" }
       webSocket(path) {
 
-        val incomingChannel = Channel<KattyMessage>(
+        val incomingChannel = Channel<T>(
           capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
         )
-        val outgoingChannel = Channel<KattyMessage>(
+        val outgoingChannel = Channel<T>(
           capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
         )
 
@@ -183,12 +183,13 @@ open class KattyWebServer(
 
         launch {
           incoming.consumeAsFlow().filterIsInstance<Frame.Binary>().collect {
-            incomingChannel.send(it.readKattyMessage(binaryFormat))
+            incomingChannel.send(it.readMessage(binaryCodec))
           }
         }
         launch {
           outgoingChannel.consumeAsFlow().collect {
-            sendKattyMessage(binaryFormat, it)
+            sendMessage(binaryCodec, it)
+
           }
         }
         try {
@@ -209,11 +210,10 @@ open class KattyWebServer(
 }
 
 
-fun Frame.readKattyMessage(format: BinaryFormat): KattyMessage =
-  format.decodeFromByteArray<KattyMessage>((this as Frame.Binary).readBytes())
-
-suspend fun WebSocketServerSession.sendKattyMessage(
-  format: BinaryFormat, message: KattyMessage
-) = send(Frame.Binary(fin = true, format.encodeToByteArray(message)))
+fun <T> Frame.Binary.readMessage(codec: BinaryCodec<T>): T =
+  codec.decode(readBytes())
 
 
+suspend fun <T> WebSocketServerSession.sendMessage(
+  codec: BinaryCodec<T>, message: T
+) = send(Frame.Binary(fin = true, codec.encode(message)))

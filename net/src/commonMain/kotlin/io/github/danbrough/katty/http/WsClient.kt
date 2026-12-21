@@ -5,6 +5,7 @@ import io.github.danbrough.katty.KattySession
 import io.github.danbrough.katty.KattyUtils
 import io.github.danbrough.katty.logNet
 import io.github.danbrough.katty.messages.BinaryCodec
+import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.protocol.BackoffDelay
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
@@ -30,6 +31,8 @@ import kotlinx.coroutines.launch
 import kotlin.concurrent.Volatile
 
 private val log = logNet
+
+typealias KattyWsClient = WsClient<KattyMessage>
 
 class WsClient<T : Any>(
   url: String,

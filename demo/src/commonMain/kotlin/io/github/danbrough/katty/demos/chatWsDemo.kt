@@ -16,6 +16,7 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
@@ -41,7 +42,7 @@ class ChatDemoWs(override val key: CoroutineContext.Key<*> = ChatDemoWs) : Corou
     }
   }
 
-  var server: KattyWebServer? = null
+  var server: KattyWebServer<KattyMessage>? = null
 
   suspend fun bind(
     host: String, port: Int
@@ -52,22 +53,26 @@ class ChatDemoWs(override val key: CoroutineContext.Key<*> = ChatDemoWs) : Corou
     }
 
 
-    server = KattyWebServer(cbor) {
+    server = KattyWebServer(cbor.toCodec<KattyMessage>()) {
+
+
       this.bindAddress = host
       this.port = port
 
-      kattyModule {
+      kattyModule { server ->
         routing {
           get("/") {
             call.respondText {
               """
-                The time is ${Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())}
+                The time is ${
+                Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone())
+              }
 
               """.trimIndent()
             }
           }
         }
-        kattyDefaultModule(this)
+        server.defaultWsModule(this)
       }
 
     }.also {
