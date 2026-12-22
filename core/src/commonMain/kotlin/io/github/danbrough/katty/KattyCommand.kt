@@ -10,6 +10,8 @@ open class KattyCommandContext<A>(val shell: KattyShell, open val input: A) :
   companion object : CoroutineContext.Key<KattyCommandContext<*>>
 
   override val key: CoroutineContext.Key<*> = KattyCommandContext
+
+  override fun toString(): String = "KattyCommandContext[$input]"
 }
 
 suspend fun kattyCommandContextDefault(): BasicCommandContext = kattyCommandContext()

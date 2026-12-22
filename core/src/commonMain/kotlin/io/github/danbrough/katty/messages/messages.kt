@@ -45,7 +45,11 @@ inline fun <reified T> BinaryFormat.toCodec(): BinaryCodec<T> = object : BinaryC
 data class ResultMessage(val success: Boolean, val message: String? = null) : KattyMessage() {
   companion object {
     val SUCCESS = ResultMessage(true)
+
+    fun error(message: String? = null) = ResultMessage(false, message)
   }
+
+
 }
 
 @SerialName("Exit")

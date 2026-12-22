@@ -38,9 +38,8 @@ fun demoServerCommand() = shellContextCommand("server", KattyWebServer, "server 
           """.trimIndent()
           }
         }
+        wsHandler(this@KattyWebServer)
       }
-
-      wsHandler(this@KattyWebServer)
     }
   }.apply {
     start()

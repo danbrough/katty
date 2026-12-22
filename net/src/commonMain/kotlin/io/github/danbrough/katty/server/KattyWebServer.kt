@@ -16,7 +16,7 @@ import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.forwardedheaders.ForwardedHeaders
 import io.ktor.server.routing.IgnoreTrailingSlash
-import io.ktor.server.routing.routing
+import io.ktor.server.routing.Route
 import io.ktor.server.websocket.WebSocketServerSession
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.pingPeriod
@@ -66,9 +66,7 @@ open class KattyWebServer<T>(
   var engineFactory: ApplicationEngineFactory<*, *> = CIO
   var engineConfiguration: ApplicationEngine.Configuration.() -> Unit = {}
 
-  protected var kattyModule: suspend Application.(KattyWebServer<T>) -> Unit =
-    Application::wsHandler
-
+  protected var kattyModule: suspend Application.(KattyWebServer<T>) -> Unit = {}
   private lateinit var engine: EmbeddedServer<*, *>
 
   private val _sessions = MutableStateFlow<Set<KattySession<T>>>(emptySet())
@@ -154,60 +152,60 @@ open class KattyWebServer<T>(
   }
 }
 
-fun <T> Application.wsHandler(
+fun <T> Route.wsHandler(
   server: KattyWebServer<T>,
   sessionHandler: suspend KattySession<T>.(DefaultWebSocketSession) -> Unit = server.wsSession
 ) {
-  routing {
-    val path = server.wsPath ?: run {
-      log.warn { "wsPath not set .. websockets support disabled" }
-      return@routing
+
+  val path = server.wsPath ?: run {
+    log.warn { "wsPath not set .. websockets support disabled" }
+    return
+  }
+
+  log.trace { "defaultWsModule::setting up websocket at $path" }
+  webSocket(path) {
+
+    val incomingChannel = Channel<T>(
+      capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
+    )
+
+    val outgoingChannel = Channel<T>(
+      capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
+    )
+
+    val session = KattySession(incomingChannel, outgoingChannel) {
+      cancel("Session closed")
     }
 
-    log.trace { "defaultWsModule::setting up websocket at $path" }
-    webSocket(path) {
+    server.sessionAdd(session)
 
-      val incomingChannel = Channel<T>(
-        capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
-      )
-
-      val outgoingChannel = Channel<T>(
-        capacity = 10, onBufferOverflow = BufferOverflow.SUSPEND
-      )
-
-      val session = KattySession(incomingChannel, outgoingChannel) {
-        cancel("Session closed")
+    launch {
+      incoming.consumeAsFlow().filterIsInstance<Frame.Binary>().collect {
+        incomingChannel.send(it.readMessage(server.binaryCodec))
       }
+    }
 
-      server.sessionAdd(session)
-
-      launch {
-        incoming.consumeAsFlow().filterIsInstance<Frame.Binary>().collect {
-          incomingChannel.send(it.readMessage(server.binaryCodec))
-        }
+    launch {
+      outgoingChannel.consumeAsFlow().collect {
+        sendMessage(server.binaryCodec, it)
       }
+    }
 
-      launch {
-        outgoingChannel.consumeAsFlow().collect {
-          sendMessage(server.binaryCodec, it)
-        }
+    try {
+      session.sessionHandler(this)
+    } catch (err: Exception) {
+      if (err is CancellationException) {
+        ensureActive()
       }
-
-      try {
-        session.sessionHandler(this)
-      } catch (err: Exception) {
-        if (err is CancellationException) {
-          ensureActive()
-        }
-        log.error { "error in websocket: ${err.message}" }
-      } finally {
-        incomingChannel.close()
-        outgoingChannel.close()
-        server.sessionRemove(session)
-      }
+      log.error { "error in websocket: ${err.message}" }
+    } finally {
+      incomingChannel.close()
+      outgoingChannel.close()
+      server.sessionRemove(session)
     }
   }
 }
+
 
 fun <T> Frame.Binary.readMessage(codec: BinaryCodec<T>): T = codec.decode(readBytes())
 

@@ -4,15 +4,18 @@ import io.github.danbrough.katty.BasicCommand
 import io.github.danbrough.katty.KattyCommandContext
 import io.github.danbrough.katty.KattySession
 import io.github.danbrough.katty.cbor
-import io.github.danbrough.katty.client.WsClient
+import io.github.danbrough.katty.client.KattyWsClient
 import io.github.danbrough.katty.logDemo
 import io.github.danbrough.katty.messages.KattyMessage
 import io.github.danbrough.katty.messages.ResultMessage
 import io.github.danbrough.katty.messages.toCodec
 import io.github.danbrough.katty.server.KattyWebServer
+import io.github.danbrough.katty.server.kattyAuthenticate
+import io.github.danbrough.katty.server.kattyBasicAuth
 import io.github.danbrough.katty.server.wsHandler
 import io.github.danbrough.katty.shellContext
 import io.github.danbrough.katty.shellContextScope
+import io.ktor.client.request.basicAuth
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
@@ -25,9 +28,12 @@ private val log = logDemo
 
 class ChatDemoWs(override val key: CoroutineContext.Key<*> = ChatDemoWs) : CoroutineContext.Element,
   AutoCloseable {
-  companion object : CoroutineContext.Key<ChatDemoWs>
+  companion object : CoroutineContext.Key<ChatDemoWs> {
+    const val USERNAME = "admin"
+    const val PASSWORD = "admin"
+  }
 
-  var client: WsClient<KattyMessage>? = null
+  var client: KattyWsClient? = null
 
   suspend fun connect(
     url: String, sessionHandler: suspend KattySession<KattyMessage>.() -> Unit
@@ -37,15 +43,20 @@ class ChatDemoWs(override val key: CoroutineContext.Key<*> = ChatDemoWs) : Corou
       it.close()
       client = null
     }
-    client = WsClient<KattyMessage>(url, cbor.toCodec(), scope = shellContextScope()).also {
-      it.start(sessionHandler)
-    }
+    client =
+      KattyWsClient(
+        url, cbor.toCodec(), scope = shellContextScope(),
+        requestBuilder = {
+          basicAuth(USERNAME, PASSWORD)
+        }).also {
+        it.start(sessionHandler)
+      }
   }
 
   var server: KattyWebServer<KattyMessage>? = null
 
   suspend fun bind(
-    host: String, port: Int
+    context: KattyCommandContext<List<String>>, host: String, port: Int
   ) {
     server?.also {
       it.close()
@@ -58,23 +69,32 @@ class ChatDemoWs(override val key: CoroutineContext.Key<*> = ChatDemoWs) : Corou
       this.bindAddress = host
       this.port = port
 
+
       kattyModule {
+        context.info("setting up basic auth with username/password \"admin\",\"admin\"")
+        context.info("\"curl -u admin:admin http://localhost:8080\" to test http get")
+        kattyBasicAuth(
+          users = mapOf(USERNAME to PASSWORD)
+        )
+
         routing {
-          log.trace { "setting up routing ..." }
-          get("/") {
-            log.trace { "get /" }
-            call.respondText {
-              """
+          kattyAuthenticate {
+            log.trace { "setting up routing ..." }
+            get("/") {
+              log.trace { "get /" }
+              call.respondText {
+                """
                 The time is ${
-                Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone())
-              }
+                  Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone())
+                }
 
               """.trimIndent()
+              }
             }
+
+            wsHandler(this@KattyWebServer)
           }
         }
-
-        wsHandler(this@KattyWebServer)
       }
 
     }.also {
@@ -130,7 +150,7 @@ val ChatWsDemoCommand = "chatws" to object : BasicCommand(
       "bind" -> {
         val bindAddress = input.getOrNull(2) ?: "localhost"
         val port = input.getOrNull(3)?.toInt() ?: 8080
-        demo.bind(bindAddress, port)
+        demo.bind(context, bindAddress, port)
       }
 
       "connect" -> {
