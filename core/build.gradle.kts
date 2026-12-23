@@ -8,10 +8,7 @@ plugins {
 }
 
 kotlin {
-
-  androidNativeArm64()
-  androidNativeX64()
-
+  
   android {
     compileSdk { version = release(37) }
     minSdk = 26

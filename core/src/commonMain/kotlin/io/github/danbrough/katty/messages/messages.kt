@@ -48,8 +48,12 @@ data class ResultMessage(val success: Boolean, val message: String? = null) : Ka
 
     fun error(message: String? = null) = ResultMessage(false, message)
   }
+}
 
 
+interface KattyRequest {
+  val requestID: String
+  val data: KattyMessage
 }
 
 @SerialName("Exit")
