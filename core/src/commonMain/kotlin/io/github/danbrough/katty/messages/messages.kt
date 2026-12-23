@@ -21,7 +21,7 @@ interface KattyRequestMessage
 interface KattyResponseMessage
 
 @Serializable
-abstract class KattyMessage(open var id: String? = null)
+abstract class KattyMessage()
 
 interface BinaryCodec<T> {
   fun encode(o: T): ByteArray
